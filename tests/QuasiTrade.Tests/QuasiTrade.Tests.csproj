@@ -9,7 +9,12 @@
     <Compile Include="..\..\src\IPeerTransport.cs" />
     <Compile Include="..\..\src\Message.cs" />
     <Compile Include="..\..\src\HelloSession.cs" />
+    <Compile Include="..\..\src\PlayerName.cs" />
+    <Compile Include="..\..\src\FairTrade.cs" />
+    <Compile Include="..\..\src\RoomRules.cs" />
     <Compile Include="..\..\src\TradeDeal.cs" />
+    <Compile Include="..\..\src\TradeOffer.cs" />
     <Compile Include="..\..\src\TradeRequests.cs" />
+    <Compile Include="..\..\src\TradeRoom.cs" />
   </ItemGroup>
 </Project>

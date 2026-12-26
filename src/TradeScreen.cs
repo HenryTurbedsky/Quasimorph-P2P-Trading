@@ -4,16 +4,18 @@ using MGSC;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 namespace QuasiTrade
 {
     /// <summary>
-    /// The trade window, for now with a pretend friend. The cargo side, with its tabs, names,
-    /// sorting and hotkeys, is the game's own code (ScreenWithShipCargo), so game updates to it
-    /// mostly reach us for free. We give that code a copy of the cargo instead of the real one.
+    /// The trade window. It shows the open trade (TradeSession) and passes on what the player does.
+    /// The cargo side, with its tabs, names, sorting, dragging and hotkeys, is the game's own code
+    /// (ScreenWithShipCargo) working on the real cargo, just like the game's own cargo screens.
     ///
-    /// Some of the game's cargo features reach past the cargo into the save, so they stay off:
-    /// dragging, the right-click menu (disassemble, unlock data disks), recycling and tab settings.
+    /// An offer only points at items. They stay in the cargo, and the offer panels show pictures
+    /// of them. So a real item must never be dropped in a panel (CanDropItemInStorage), and a
+    /// picture must never be picked up, or it would be a free copy (ItemGuard).
     ///
     /// The game registers mod classes marked UIView as screens, which gives us Escape, focus
     /// and so on. It would also try to load a prefab for the group named here, and we don't
@@ -24,26 +26,22 @@ namespace QuasiTrade
     {
         private const int OfferColumns = 8;
         private const int OfferRows = 2;
-        private const int MaxFriendStacks = 3;
 
         private readonly List<RaycastResult> _underMouse = new List<RaycastResult>();
-        private readonly Dictionary<StackAmount, CommonButton> _amountButtons = new Dictionary<StackAmount, CommonButton>();
+        private readonly Dictionary<MagnumCargo, ItemStorage> _openTabs = new Dictionary<MagnumCargo, ItemStorage>();
+        private readonly Dictionary<BasePickupItem, BasePickupItem> _offeredByPicture = new Dictionary<BasePickupItem, BasePickupItem>();
+        private readonly SlotMarkers _markers = new SlotMarkers();
         private ItemPanel _minePanel, _theirsPanel;
-        private TextMeshProUGUI _cargoTitle;
-        private CommonButton _acceptButton, _myCargoButton, _friendCargoButton, _shareButton;
-        private TextMeshProUGUI _message;
+        private TextMeshProUGUI _cargoTitle, _message;
+        private CommonButton _acceptButton, _myCargoButton, _friendCargoButton;
         private CanvasGroup _group;
 
-        private readonly Dictionary<MagnumCargo, ItemStorage> _openTabs = new Dictionary<MagnumCargo, ItemStorage>();
-        private readonly SlotMarkers _markers = new SlotMarkers();
-        private MagnumCargo _cargoCopy, _friendCargo;
-        private TradeRequests<BasePickupItem> _iAsked, _theyAsked;
-        private ItemStorage _mine, _theirs;
-        private TradeDeal _deal;
-        private StackAmount _amount = StackAmount.All;
-        private int _nextFriendItem;
+        private TradeSession _trade;
+        private int _drawnVersion;
+        private ItemStorage _myPictures, _theirPictures;
+        private BasePickupItem _held;
 
-        /// <summary>Opens or closes the screen. Returns a message for the player, or null if it worked.</summary>
+        /// <summary>F9 in TEST mode. Returns a message for the player, or null if it worked.</summary>
         public static string Toggle()
         {
             if (SingletonMonoBehaviour<UI>.Instance == null) return "The game isn't ready yet.";
@@ -53,19 +51,25 @@ namespace QuasiTrade
                 return null;
             }
 
-            // There's only the pretend friend to trade with until trading over Steam is built.
-            if (!Settings.TestMode)
-                return "Trading isn't ready yet. To try it with a pretend friend, turn on TEST mode in the mod settings.";
-
             // Only from the plain ship view, so no other screen is part-way through moving items.
             if (!UI.IsShowing<SpaceHudScreen>() || UI.IsAnyShowing(typeof(SpaceHudScreen)))
                 return "Go to the main ship view first, with no other screen open.";
-            if (UI.Resolve<MagnumCargo>() == null) return "Ship cargo isn't loaded yet.";
+            return Open();
+        }
+
+        /// <summary>Opens the current trade, or starts one. Returns a message for the player, or null if it worked.</summary>
+        public static string Open()
+        {
+            // There's only the pretend friend to trade with until trading over Steam is built.
+            if (!Settings.TestMode)
+                return "Trading isn't ready yet. To try it with a pretend friend, turn on TEST mode in the mod settings.";
+            var cargo = UI.Resolve<MagnumCargo>();
+            if (cargo == null) return "Ship cargo isn't loaded yet.";
 
             try
             {
-                TradeScreen screen = GetOrBuild();
-                screen.StartOver();
+                TradeScreen screen = TradeScreenBuilder.GetOrBuild<TradeScreen>((s, builder) => s.Arrange(builder));
+                screen.Load(TradeSession.Current ?? TradeSession.Start(cargo));
                 UI.Chain<TradeScreen>().HideAll().Show();
                 return null;
             }
@@ -74,27 +78,6 @@ namespace QuasiTrade
                 Debug.LogException(e);
                 return "Couldn't open the trade screen: " + e.Message;
             }
-        }
-
-        private static TradeScreen GetOrBuild()
-        {
-            // The game empties this list and destroys our screen whenever the player leaves the ship.
-            var views = (Dictionary<Type, object>)TradeScreenBuilder.Read(
-                SingletonMonoBehaviour<UI>.Instance, "_instantiatedViews");
-            object existing;
-            if (views.TryGetValue(typeof(TradeScreen), out existing) && existing as TradeScreen != null)
-                return (TradeScreen)existing;
-
-            if (!TypeCache.UiViews.ContainsKey(typeof(TradeScreen)))
-                throw new InvalidOperationException("the game didn't register our screen");
-
-            var source = UI.Get<ArsenalScreen>();
-            if (source == null) throw new InvalidOperationException("the game's cargo screen is missing");
-            LayoutLog.WriteOnce(source, UI.Get<FastTradeScreen>());
-
-            TradeScreen built = TradeScreenBuilder.Build(source, (screen, builder) => screen.Arrange(builder));
-            views[typeof(TradeScreen)] = built;
-            return built;
         }
 
         private void Arrange(TradeScreenBuilder builder)
@@ -110,63 +93,78 @@ namespace QuasiTrade
             TradeScreenBuilder.PlacePanel(_minePanel, right, top, twoRows);
             TradeScreenBuilder.PlacePanel(_theirsPanel, right, -12, twoRows);
 
-            _myCargoButton = builder.AddButton("My cargo", left - 61, 139, 114, () => ShowCargo(_cargoCopy));
-            _friendCargoButton = builder.AddButton("Friend's cargo", left + 61, 139, 114, () => ShowCargo(_friendCargo));
+            _myCargoButton = builder.AddButton("My cargo", left - 61, 139, 114, () => ShowCargo(_trade.MyCargo));
+            _friendCargoButton = builder.AddButton("Friend's cargo", left + 61, 139, 114, () => ShowCargo(_trade.FriendCargo));
 
-            AddAmount(builder, StackAmount.All, "All", left - 80);
-            AddAmount(builder, StackAmount.Half, "Half", left);
-            AddAmount(builder, StackAmount.One, "One", left + 80);
-            _message = builder.AddText(0, -88, 480, 14);
+            _message = builder.AddText(0, -70, 480, 14);
             _acceptButton = builder.AddButton("Accept", right, -106, 150, AcceptClicked);
-            _shareButton = builder.AddButton("Share my cargo: off", right, -124, 150, ShareClicked);
+            builder.AddButton("End trade", right, -124, 150, EndTrade);
 
             // Stand-ins for the other player until real trading works.
-            builder.AddButton("Friend accepts", left - 61, -106, 114, FriendAccepts);
-            builder.AddButton("Friend changes", left + 61, -106, 114, FriendChanges);
-            builder.AddButton("Friend asks", left - 61, -124, 114, FriendAsks);
+            builder.AddButton("Friend accepts", left - 61, -106, 114, () => _trade.FriendAccepts());
+            builder.AddButton("Friend changes", left + 61, -106, 114, () => _trade.FriendChanges());
+            builder.AddButton("Friend asks", left - 61, -124, 114, () => _trade.FriendAsks());
 
             _group = GetComponent<CanvasGroup>();
             if (_group == null) _group = gameObject.AddComponent<CanvasGroup>();
-        }
 
-        private void AddAmount(TradeScreenBuilder builder, StackAmount amount, string text, float x)
-        {
-            _amountButtons[amount] = builder.AddButton(text, x, -68, 74, () =>
-            {
-                _amount = amount;
-                RefreshView();
-            });
-        }
-
-        private void StartOver()
-        {
-            _cargoCopy = CargoCopy.Of(UI.Resolve<MagnumCargo>());
-            _friendCargo = CargoCopy.PretendFriend(_cargoCopy);
             TradeScreenBuilder.Write(this, "_showResycleTab", false);
             // Mark this tutorial as seen, but only for us, so it neither pops up here nor
             // gets used up in the save.
             var tutorials = new StoryTriggers();
             tutorials.Pass("tutorial.pickup_pact");
             TradeScreenBuilder.Write(this, "_tutorialStoryTriggers", tutorials);
-
-            _mine = NewOffer();
-            _theirs = NewOffer();
-            _deal = new TradeDeal();
-            _iAsked = new TradeRequests<BasePickupItem>();
-            _iAsked.Share(true); // the pretend friend always shares
-            _theyAsked = new TradeRequests<BasePickupItem>();
-            _openTabs.Clear();
-            _nextFriendItem = 0;
-            Say("Practice only. Click an item to offer it.");
-
-            ShowCargo(_cargoCopy);
         }
 
-        private bool ShowingFriend { get { return _magnumCargo == _friendCargo; } }
+        private void Load(TradeSession trade)
+        {
+            if (_trade != trade) _openTabs.Clear();
+            _trade = trade;
+            _held = null;
+            DrawOffers();
+            ShowCargo(trade.MyCargo);
+        }
 
-        /// <summary>Points the game's cargo panel at our copy or the friend's, on the tab last open there.</summary>
+        protected override void OnEnable()
+        {
+            base.OnEnable();
+            _trade.SetViewing(true);
+        }
+
+        protected override void OnDisable()
+        {
+            base.OnDisable(); // puts back an item that's being dragged
+            _held = null;
+            if (_trade != null) _trade.SetViewing(false);
+        }
+
+        private void AcceptClicked()
+        {
+            if (_trade.Deal.Done) Load(StartNew());
+            else _trade.AcceptOrTakeBack();
+        }
+
+        private TradeSession StartNew()
+        {
+            TradeSession trade = TradeSession.Start(_trade.MyCargo);
+            trade.SetViewing(true);
+            return trade;
+        }
+
+        private void EndTrade()
+        {
+            TradeSession.End();
+            UI.Back(true);
+        }
+
+        private bool ShowingFriend { get { return _magnumCargo == _trade.FriendCargo; } }
+
+        /// <summary>Points the game's cargo panel at our cargo or the friend's, on the tab last open there.</summary>
         private void ShowCargo(MagnumCargo cargo)
         {
+            // First, while the panel still points at our cargo: this puts back an item being dragged.
+            UI.Drag.Disable();
+
             ItemStorage lastTab;
             _openTabs.TryGetValue(cargo, out lastTab);
             var tabs = (ItemTabsView)TradeScreenBuilder.Read(this, "_tabsView");
@@ -174,73 +172,150 @@ namespace QuasiTrade
             TradeScreenBuilder.Write(this, "_magnumCargo", cargo);
             try
             {
-                Configure(); // the game's: adds the tabs and shows the first
+                Configure(); // the game's: adds the tabs, shows the first and turns on dragging
                 if (lastTab != null) tabs.TrySelectTab(lastTab);
             }
             finally
             {
-                UI.Drag.Disable(); // Configure turns on dragging and the right-click menu
+                // The game's item menu can also disassemble items and unlock data disks. Ours only splits.
+                // Nothing in the friend's cargo can be dragged, and nothing at all without the guard.
+                if (ShowingFriend || !ItemGuard.Ready) UI.Drag.Disable();
+                else UI.Drag.SetShowContextMenuCallback(ShowSplitMenu);
             }
         }
 
-        private static ItemStorage NewOffer()
+        /// <summary>Only our own cargo tabs. An item dropped anywhere else goes back where it was.</summary>
+        protected override bool CanDropItemInStorage(BasePickupItem item, ItemStorage storage)
         {
-            return new ItemStorage(ItemStorageSource.ShipCargo, OfferColumns, OfferRows);
+            return !ShowingFriend && TradeSession.IsTabOf(_trade.MyCargo, storage) && base.CanDropItemInStorage(item, storage);
+        }
+
+        /// <summary>Ctrl+click works here, even though the game wants a mercenary for it.</summary>
+        protected override bool AllowClickWithoutMerc { get { return true; } }
+
+        protected override void DragControllerControlClickCallback(ItemSlot slot)
+        {
+            // With one of the game's settings this runs every frame, so it must not switch back and forth.
+            if (IsMine(slot.Item) && _trade.MyOffer.CountOf(slot.Item) < slot.Item.StackCount) _trade.Offer(slot.Item);
+        }
+
+        private bool IsMine(BasePickupItem item)
+        {
+            return item != null && TradeSession.IsTabOf(_trade.MyCargo, item.Storage);
+        }
+
+        /// <summary>The game's own split menu, on right click.</summary>
+        private void ShowSplitMenu(ItemSlot slot)
+        {
+            BasePickupItem item = slot.Item;
+            if (!IsMine(item) || !item.IsStackable || item.StackCount < 2) return;
+            if (TradeSession.IsReserved(item))
+            {
+                _trade.Say("Take that back before splitting it. Click it under You give.");
+                return;
+            }
+            TradeScreenBuilder.Write(this, "_contextMenuItemSlot", slot); // the game splits the item in this slot
+            UI.Get<CommonContextMenu>().AddSplitStacksCommand(item);
+            UI.Chain<CommonContextMenu>().Show(true).SetBackgroundOrder(-1).SetBackOnBackgroundClick(true);
+        }
+
+        /// <summary>Fills "You give" and "Friend gives" with pictures of the offered items.</summary>
+        private void DrawOffers()
+        {
+            _offeredByPicture.Clear();
+            _myPictures = Pictures(_trade.MyOffer);
+            _theirPictures = Pictures(_trade.TheirOffer);
+        }
+
+        private ItemStorage Pictures(TradeOffer<BasePickupItem> offer)
+        {
+            var pictures = new ItemStorage(ItemStorageSource.ShipCargo, OfferColumns, OfferRows);
+            int stackBonus = 0; // some ships allow bigger stacks
+            foreach (BasePickupItem item in offer.Items)
+                if (item.Storage != null) stackBonus = Math.Max(stackBonus, item.Storage.ConsumablesStackBonus);
+            pictures.SetConsumablesStackBonus(stackBonus);
+            foreach (BasePickupItem item in offer.Items)
+                foreach (BasePickupItem picture in CargoCopy.TryAddCopy(pictures, item, offer.CountOf(item)))
+                    _offeredByPicture[picture] = item;
+            return pictures;
         }
 
         protected override void Update()
         {
             base.Update();
-            if (_magnumCargo != _cargoCopy && !ShowingFriend)
+            if (TradeSession.Current != _trade)
             {
-                // Should never happen. Close rather than risk touching the real cargo.
-                Debug.LogError("[QuasiTrade] The trade screen lost its cargo copy, so it closed.");
-                UI.Back(true);
+                UI.Back(true); // the trade ended, for example because of an error
                 return;
             }
 
-            // If the game opens something on top, our screen must not react to clicks.
+            // If the game opens something on top, our screen must not react to clicks. The split
+            // menu also needs the slots to stay as they are.
             bool onTop = !UI.IsAnyShowing(typeof(TradeScreen));
             _group.blocksRaycasts = onTop;
-            if (!onTop || !Input.GetMouseButtonDown(0)) return;
+            if (!onTop) return;
 
-            ItemSlot slot = SlotUnderMouse();
-            if (slot == null || slot.Item == null) return;
-            try
-            {
-                if (slot.Item.Storage == _mine) Move(slot.Item, MyOpenTab());
-                else if (slot.Item.Storage != _activeShipCargo) return;
-                else if (ShowingFriend) AskOrTakeBack(slot.Item);
-                else Move(slot.Item, _mine);
-            }
-            catch (Exception e)
-            {
-                Debug.LogException(e);
-                Say("That item couldn't be moved: " + e.Message);
-            }
+            OfferWhenDropped();
+            if (Input.GetMouseButtonDown(0) && !UI.Drag.IsDragging) Click(SlotUnderMouse());
+            if (_drawnVersion == _trade.Version) return;
+            DrawOffers();
+            RefreshView();
+        }
+
+        /// <summary>
+        /// The game puts an item dropped on "You give" back in the cargo, because it can't go there.
+        /// That's what we want: the item stays, and we offer it.
+        /// </summary>
+        private void OfferWhenDropped()
+        {
+            BasePickupItem dropped = _held;
+            _held = UI.Drag.DraggableItem;
+            if (dropped == null || _held != null || !IsMine(dropped)) return;
+            bool cancelled = Input.GetMouseButton(1) || Input.GetMouseButtonUp(1);
+            if (!cancelled && RectTransformUtility.RectangleContainsScreenPoint(_minePanel.Window, Input.mousePosition, null))
+                _trade.Offer(dropped);
+        }
+
+        private void Click(ItemSlot slot)
+        {
+            BasePickupItem item = slot == null ? null : slot.Item;
+            BasePickupItem offered;
+            if (item == null) return;
+            if (item.Storage == _myPictures && _offeredByPicture.TryGetValue(item, out offered)) _trade.TakeBack(offered);
+            else if (item.Storage != _activeShipCargo) return;
+            else if (ShowingFriend) _trade.AskOrTakeBack(item);
+            else if (!ItemGuard.Ready) _trade.Offer(item); // no dragging, so a plain click has to do
         }
 
         private void LateUpdate()
         {
             // Slots come and go while scrolling, so check every frame.
-            _markers.Show(_cargoItemGrid, (ShowingFriend ? _iAsked : _theyAsked).Contains);
+            _markers.Show(_cargoItemGrid, FrameOf);
+            ColorHoveredSlot();
         }
 
-        /// <summary>Where returned and received items go. The fridge has limited room, so not there.</summary>
-        private ItemStorage MyOpenTab()
+        /// <summary>
+        /// While an item is dragged, the game colours the slot under the mouse by whether the item
+        /// could be put there. That's never true for our pictures, but a drop on "You give" does
+        /// offer the item, so show green there if it would. "Friend gives" is always red.
+        /// </summary>
+        private void ColorHoveredSlot()
         {
-            ItemStorage tab;
-            return _openTabs.TryGetValue(_cargoCopy, out tab) && tab != _cargoCopy.FridgeStorage
-                ? tab
-                : _cargoCopy.ShipCargo[0];
+            BasePickupItem dragged = UI.Drag.DraggableItem;
+            if (dragged == null) return;
+            ItemSlot slot = SlotUnderMouse();
+            if (slot == null || (slot.Storage != _myPictures && slot.Storage != _theirPictures)) return;
+            bool green = slot.Storage == _myPictures && _trade.CanOffer(dragged);
+            object sprite = TradeScreenBuilder.Read(slot, green ? "_greenBgSprite" : "_blockedBgSprite");
+            ((Image)TradeScreenBuilder.Read(slot, "_background")).sprite = (Sprite)sprite;
+            TradeScreenBuilder.Write(slot, "_currentBg", sprite);
         }
 
-        private void AskOrTakeBack(BasePickupItem item)
+        private Color? FrameOf(BasePickupItem item)
         {
-            if (_deal.Done) return;
-            if (_iAsked.Remove(item)) Say("You no longer ask for " + NameOf(item) + ".");
-            else if (_iAsked.Ask(item)) Say("You asked for " + NameOf(item) + ". Your friend decides.");
-            else Say("You can only ask for " + TradeRequests<BasePickupItem>.Limit + " stacks at a time.");
+            if ((ShowingFriend ? _trade.IAsked : _trade.TheyAsked).Contains(item)) return SlotMarkers.AskedFor;
+            if ((ShowingFriend ? _trade.TheirOffer : _trade.MyOffer).CountOf(item) > 0) return SlotMarkers.Offered;
+            return null;
         }
 
         private ItemSlot SlotUnderMouse()
@@ -250,206 +325,35 @@ namespace QuasiTrade
             return _underMouse.Count == 0 ? null : _underMouse[0].gameObject.GetComponent<ItemSlot>();
         }
 
-        private void Move(BasePickupItem item, ItemStorage target)
-        {
-            if (_deal.Done) return;
-            if (ItemInteractionSystem.IsQuestItem(item))
-            {
-                Say("Quest items can't be traded.");
-                return;
-            }
-            if (item.Locked)
-            {
-                Say("That item is locked.");
-                return;
-            }
-
-            bool hadAccept = _deal.IAccepted || _deal.TheyAccepted;
-            bool wasAsked = _theyAsked.Remove(item);
-            string name = NameOf(item); // moving can merge the item into another stack
-            CargoCopy.Move(item, TradeDeal.CountToMove(item.StackCount, _amount), target, UI.Resolve<SpaceTime>());
-            _deal.ChangeMine(_mine.Empty);
-            string change = wasAsked ? "You offered " + name + ", as asked." : "You changed your offer.";
-            Say(hadAccept ? change + " Both must accept again." : change);
-            RefreshView();
-        }
-
-        private void AcceptClicked()
-        {
-            if (_deal.Done)
-            {
-                StartOver();
-                return;
-            }
-            if (_deal.TakeBackMine()) Say("You took back your accept.");
-            else if (_deal.AcceptMine()) Say("You accepted. Waiting for your friend.");
-            else Say("There's nothing to trade yet.");
-            FinishIfDone();
-            RefreshView();
-        }
-
-        private void FriendAccepts()
-        {
-            if (_deal.Done) return;
-            if (_deal.AcceptTheirs(_deal.MyRevision, _deal.TheirRevision)) Say("Your friend accepted. Check the items.");
-            else Say("There's nothing to trade yet.");
-            FinishIfDone();
-            RefreshView();
-        }
-
-        private void ShareClicked()
-        {
-            if (_deal.Done) return;
-            _theyAsked.Share(!_theyAsked.Shared);
-            Say(_theyAsked.Shared
-                ? "Your friend can now see your cargo and ask for items."
-                : "Your friend can no longer see your cargo.");
-            RefreshView();
-        }
-
-        private void FriendAsks()
-        {
-            if (_deal.Done) return;
-            if (!_theyAsked.Shared)
-            {
-                Say("Your friend can't see your cargo. Share it first.");
-                return;
-            }
-            List<BasePickupItem> choices = Tradable(_cargoCopy);
-            choices.RemoveAll(_theyAsked.Contains);
-            if (choices.Count == 0 || _theyAsked.Full)
-            {
-                Say("Your friend has nothing more to ask for.");
-                return;
-            }
-            BasePickupItem item = choices[UnityEngine.Random.Range(0, choices.Count)];
-            _theyAsked.Ask(item);
-            string tab = item.Storage == _cargoCopy.FridgeStorage
-                ? "the fridge"
-                : "tab " + (_cargoCopy.ShipCargo.IndexOf(item.Storage) + 1);
-            Say("Your friend asks for " + NameOf(item) + " in " + tab + ".");
-            RefreshView();
-        }
-
-        /// <summary>
-        /// The pretend friend offers what we asked for first, then its other items. Once it has
-        /// offered a few and we want nothing more, it takes everything back.
-        /// </summary>
-        private void FriendChanges()
-        {
-            if (_deal.Done) return;
-            SpaceTime time = UI.Resolve<SpaceTime>();
-            List<BasePickupItem> choices = Tradable(_friendCargo);
-            string change;
-            if (_iAsked.Count > 0)
-            {
-                BasePickupItem item = _iAsked.Items[0];
-                _iAsked.Remove(item);
-                change = "Your friend offered " + NameOf(item) + ", as you asked.";
-                CargoCopy.Move(item, item.StackCount, _theirs, time);
-            }
-            else if (choices.Count > 0 && _theirs.Items.Count < MaxFriendStacks)
-            {
-                BasePickupItem item = choices[_nextFriendItem++ % choices.Count];
-                change = "Your friend offered " + NameOf(item) + ".";
-                CargoCopy.Move(item, item.StackCount, _theirs, time);
-            }
-            else if (!_theirs.Empty)
-            {
-                MoveAll(_theirs, _friendCargo.ShipCargo[0]);
-                _theirs = NewOffer();
-                change = "Your friend took back their offer.";
-            }
-            else
-            {
-                Say("The pretend friend needs items in your cargo to copy.");
-                return;
-            }
-            bool hadAccept = _deal.IAccepted || _deal.TheyAccepted;
-            _deal.ChangeTheirs(_theirs.Empty);
-            Say(hadAccept ? change + " Both must accept again." : change);
-            RefreshView();
-        }
-
-        private static List<BasePickupItem> Tradable(MagnumCargo cargo)
-        {
-            var result = new List<BasePickupItem>();
-            foreach (ItemStorage tab in cargo.ShipCargo) result.AddRange(tab.Items);
-            result.AddRange(cargo.FridgeStorage.Items);
-            result.RemoveAll(item => item.Locked || ItemInteractionSystem.IsQuestItem(item));
-            return result;
-        }
-
-        private static void MoveAll(ItemStorage from, ItemStorage to)
-        {
-            SpaceTime time = UI.Resolve<SpaceTime>();
-            foreach (BasePickupItem item in new List<BasePickupItem>(from.Items))
-                CargoCopy.Move(item, item.StackCount, to, time);
-        }
-
-        private static string NameOf(BasePickupItem item)
-        {
-            return Localization.Get("item." + item.Id + ".name");
-        }
-
-        /// <summary>Sorting can merge a stack our friend asked for into another. Point to that one instead.</summary>
-        private void FollowMergedStacks()
-        {
-            foreach (BasePickupItem item in new List<BasePickupItem>(_theyAsked.Items))
-                if (_cargoCopy.GetTab(item.Storage) == null)
-                    _theyAsked.Replace(item, Tradable(_cargoCopy).Find(other => other.Id == item.Id));
-        }
-
-        private void FinishIfDone()
-        {
-            if (!_deal.Done) return;
-            MoveAll(_theirs, MyOpenTab());
-            MoveAll(_mine, _friendCargo.ShipCargo[0]);
-            _iAsked.Share(false); // forgets the requests
-            _theyAsked.Share(false);
-            _mine = NewOffer();
-            _theirs = NewOffer();
-            Say("Practice trade complete. Your real cargo hasn't changed.");
-        }
-
-        /// <summary>The game calls this too, for example after changing tabs or sorting.</summary>
+        /// <summary>The game calls this too, for example after changing tabs or dragging an item.</summary>
         public override void RefreshView()
         {
             base.RefreshView();
             _openTabs[_magnumCargo] = _activeShipCargo;
-            FollowMergedStacks();
             if (ShowingFriend)
             {
-                MagnumCargoTab tab = _friendCargo.GetTab(_activeShipCargo);
-                _cargoTitle.text = Title("Friend: " + Localization.Get(tab.DefaultNameTag));
+                MagnumCargoTab tab = _trade.FriendCargo.GetTab(_activeShipCargo);
+                _cargoTitle.text = TradeScreenBuilder.Title("Friend: " + Localization.Get(tab.DefaultNameTag));
             }
-            _minePanel.Grid.Initialize(_mine);
-            _theirsPanel.Grid.Initialize(_theirs);
+            _minePanel.Grid.Initialize(_myPictures);
+            _theirsPanel.Grid.Initialize(_theirPictures);
 
-            _minePanel.Title.text = Title("You give: " + Status(_deal.IAccepted));
-            _theirsPanel.Title.text = Title("Friend gives: " + Status(_deal.TheyAccepted));
-            _acceptButton.SetRawCaption(_deal.Done ? "Start over" : _deal.IAccepted ? "Take back accept" : "Accept");
-            _shareButton.SetRawCaption("Share my cargo: " + (_theyAsked.Shared ? "on" : "off"));
-            _myCargoButton.SetRawCaption(_theyAsked.Count == 0 ? "My cargo" : "My cargo: " + _theyAsked.Count + " asked");
+            TradeDeal deal = _trade.Deal;
+            _minePanel.Title.text = Title("You give ", _trade.MyOffer, deal.IAccepted);
+            _theirsPanel.Title.text = Title("Friend gives ", _trade.TheirOffer, deal.TheyAccepted);
+            _acceptButton.SetRawCaption(deal.Done ? "New trade" : deal.IAccepted ? "Take back accept" : "Accept");
+            int asked = _trade.TheyAsked.Count;
+            _myCargoButton.SetRawCaption(asked == 0 ? "My cargo" : "My cargo: " + asked + " asked");
             _myCargoButton.SetHighlighted(!ShowingFriend);
             _friendCargoButton.SetHighlighted(ShowingFriend);
-            foreach (var pair in _amountButtons) pair.Value.SetHighlighted(pair.Key == _amount);
+            _message.text = _trade.Message;
+            _drawnVersion = _trade.Version;
         }
 
-        private string Status(bool accepted)
+        private string Title(string start, TradeOffer<BasePickupItem> offer, bool accepted)
         {
-            return _deal.Done ? "traded" : accepted ? "accepted" : "not accepted";
-        }
-
-        private void Say(string text)
-        {
-            _message.text = text;
-        }
-
-        /// <summary>The game's titles have a cream first letter.</summary>
-        private static string Title(string text)
-        {
-            return "<color=#FFFEC1>" + text[0] + "</color>" + text.Substring(1);
+            string status = _trade.Deal.Done ? "traded" : accepted ? "accepted" : "not accepted";
+            return TradeScreenBuilder.Title(start + TradeSession.ValueOf(offer) + ": " + status);
         }
     }
 }

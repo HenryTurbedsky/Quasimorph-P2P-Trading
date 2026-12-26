@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Steamworks;
 using UnityEngine;
 
@@ -14,14 +13,8 @@ namespace QuasiTrade
         private const float RetrySeconds = 5f;
         private const float RefreshSeconds = 5f;
 
-        private struct Friend
-        {
-            public ulong Id;
-            public string Name;
-        }
-
         private readonly List<string> _lines = new List<string>();
-        private List<Friend> _friends = new List<Friend>();
+        private List<SteamFriend> _friends = new List<SteamFriend>();
         private SteamTransport _transport;
         private HelloSession _session;
         private Rect _rect = new Rect(40, 40, 460, 420);
@@ -51,7 +44,7 @@ namespace QuasiTrade
                 if (_open && now >= _nextRefresh)
                 {
                     _nextRefresh = now + RefreshSeconds;
-                    RefreshFriends();
+                    _friends = SteamFriendList.Playing();
                 }
             }
             catch (Exception e)
@@ -68,7 +61,7 @@ namespace QuasiTrade
             {
                 _transport = new SteamTransport();
                 _session = new HelloSession(_transport, Application.version,
-                    () => Time.realtimeSinceStartup, NameOf, Report);
+                    () => Time.realtimeSinceStartup, SteamFriendList.NameOf, Report);
                 Report("Ready. Signed in to Steam as " + SteamFriends.GetPersonaName() + ".");
             }
             catch (Exception e)
@@ -79,21 +72,6 @@ namespace QuasiTrade
                 _reportedNotReady = true;
                 Report("Waiting for Steam... (" + e.Message + ")");
             }
-        }
-
-        private void RefreshFriends()
-        {
-            var found = new List<Friend>();
-            AppId_t thisGame = SteamUtils.GetAppID();
-            int count = SteamFriends.GetFriendCount(EFriendFlags.k_EFriendFlagImmediate);
-            for (int i = 0; i < count; i++)
-            {
-                CSteamID id = SteamFriends.GetFriendByIndex(i, EFriendFlags.k_EFriendFlagImmediate);
-                FriendGameInfo_t game;
-                if (SteamFriends.GetFriendGamePlayed(id, out game) && game.m_gameID.AppID() == thisGame)
-                    found.Add(new Friend { Id = id.m_SteamID, Name = SteamFriends.GetFriendPersonaName(id) });
-            }
-            _friends = found.OrderBy(f => f.Name).ToList();
         }
 
         private void OnGUI()
@@ -123,7 +101,7 @@ namespace QuasiTrade
             GUILayout.Label("Steam friends playing Quasimorph right now:");
             _scroll = GUILayout.BeginScrollView(_scroll, GUILayout.Height(130));
             if (_friends.Count == 0) GUILayout.Label("None yet. This list updates every few seconds.");
-            foreach (Friend friend in _friends)
+            foreach (SteamFriend friend in _friends)
             {
                 bool waiting = _session != null && _session.IsWaitingFor(friend.Id);
                 GUI.enabled = _session != null && !waiting;
@@ -133,14 +111,9 @@ namespace QuasiTrade
             }
             GUILayout.EndScrollView();
             if (Settings.TestMode)
-                GUILayout.Label("TEST mode is on. On the ship, press F9 to try the trade screen with a pretend friend.");
+                GUILayout.Label("TEST mode is on. On the ship, click Trade or press F9 to trade with a pretend friend.");
             foreach (string line in _lines) GUILayout.Label(line);
             GUI.DragWindow();
-        }
-
-        private static string NameOf(ulong id)
-        {
-            return SteamFriends.GetFriendPersonaName(new CSteamID(id));
         }
 
         private void Report(string text)

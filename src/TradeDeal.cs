@@ -1,15 +1,5 @@
-using System;
-
 namespace QuasiTrade
 {
-    /// <summary>How much of a stack one click moves.</summary>
-    public enum StackAmount
-    {
-        All,
-        Half,
-        One
-    }
-
     /// <summary>
     /// Who has accepted what. A trade is done when both players accept the same two offers.
     /// Changing either offer clears both accepts, so nobody can swap an item at the last second.
@@ -72,18 +62,6 @@ namespace QuasiTrade
             if (Done || !IAccepted) return false;
             IAccepted = false;
             return true;
-        }
-
-        public static int CountToMove(int stack, StackAmount amount)
-        {
-            if (stack <= 0) return 0;
-            switch (amount)
-            {
-                case StackAmount.All: return stack;
-                case StackAmount.Half: return stack - stack / 2; // rounds up, so a single item still moves
-                case StackAmount.One: return 1;
-                default: throw new ArgumentOutOfRangeException(nameof(amount));
-            }
         }
 
         private bool NothingOffered { get { return _mineEmpty && _theirsEmpty; } }

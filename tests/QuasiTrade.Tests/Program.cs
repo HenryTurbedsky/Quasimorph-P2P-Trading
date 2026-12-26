@@ -48,10 +48,20 @@ namespace QuasiTrade.Tests
                 ("ignores an accept for an old offer", StaleAccept),
                 ("an empty trade can't be accepted, a gift can", EmptyTrade),
                 ("a finished trade can't be changed", FinishedTrade),
-                ("splits stacks correctly", StackAmounts),
                 ("only shared cargo can be asked for", AskNeedsSharing),
                 ("requests are limited and not repeated", AskLimits),
                 ("a request follows a merged stack", AskFollowsMerge),
+                ("can't offer more than the stack holds", OfferWithinStack),
+                ("offers are limited", OfferLimit),
+                ("an offer shrinks when its items are used", OfferShrinks),
+                ("an offer follows stacks joined by sorting", OfferFollowsSorting),
+                ("no cargo change can make an offer too big", OfferAlwaysCovered),
+                ("rooms are private unless public ones are on", RoomsPrivateByDefault),
+                ("only the right people fit in a room", RoomJoining),
+                ("fair trades are at most 20% apart", FairTrades),
+                ("a fair room locks every trade in it", FairRooms),
+                ("the room list can show only fair rooms", RoomList),
+                ("Steam names are safe to show", SafeNames),
             };
 
             int failed = 0;
@@ -309,14 +319,134 @@ namespace QuasiTrade.Tests
             Check(requests.Count == 0, "kept a stack that's gone");
         }
 
-        private static void StackAmounts()
+        private static bool Match(TradeOffer<string> offer, Dictionary<string, int> cargo, params string[] sameKind)
         {
-            Check(TradeDeal.CountToMove(120, StackAmount.All) == 120, "all");
-            Check(TradeDeal.CountToMove(120, StackAmount.Half) == 60, "half of an even stack");
-            Check(TradeDeal.CountToMove(5, StackAmount.Half) == 3, "half of an odd stack");
-            Check(TradeDeal.CountToMove(1, StackAmount.Half) == 1, "half of one");
-            Check(TradeDeal.CountToMove(5, StackAmount.One) == 1, "one");
-            Check(TradeDeal.CountToMove(0, StackAmount.One) == 0, "empty stack");
+            return offer.Match(item => cargo.TryGetValue(item, out int count) ? count : 0, item => sameKind);
+        }
+
+        private static void OfferWithinStack()
+        {
+            var offer = new TradeOffer<string>();
+            Check(offer.Add("ammo", 30, 40) == 30 && offer.Add("ammo", 30, 40) == 10, "wrong amount added");
+            Check(offer.Add("ammo", 1, 40) == 0 && offer.CountOf("ammo") == 40, "offered more than there is");
+            Check(offer.Items.Count == 1, "listed the same stack twice");
+            offer.TakeBack("ammo", 15);
+            Check(offer.CountOf("ammo") == 25, "took back the wrong amount");
+            offer.TakeBack("ammo", 99);
+            Check(offer.Empty && offer.CountOf("ammo") == 0, "didn't take back everything");
+        }
+
+        private static void OfferLimit()
+        {
+            var offer = new TradeOffer<string>();
+            for (int i = 0; i < 100; i++) offer.Add(i.ToString(), 1, 5);
+            Check(offer.Full && offer.Items.Count == TradeOffer<string>.Limit, "no limit");
+            Check(offer.Add("0", 1, 5) == 1, "couldn't add to a stack that's already offered");
+        }
+
+        private static void OfferShrinks()
+        {
+            var offer = new TradeOffer<string>();
+            offer.Add("ammo", 30, 40);
+            offer.Add("rifle", 1, 1);
+            var cargo = new Dictionary<string, int> { ["ammo"] = 40, ["rifle"] = 1 };
+            Check(!Match(offer, cargo), "changed for no reason");
+            cargo["ammo"] = 30;
+            Check(!Match(offer, cargo), "changed while there was still enough");
+            cargo["ammo"] = 12;
+            Check(Match(offer, cargo) && offer.CountOf("ammo") == 12, "offers ammo that was used");
+            cargo.Remove("rifle");
+            Check(Match(offer, cargo) && offer.CountOf("rifle") == 0 && offer.Items.Count == 1, "offers a missing rifle");
+        }
+
+        private static void OfferFollowsSorting()
+        {
+            // 30 of "a" are offered. Sorting fills "b" from it, and "a" keeps only 10.
+            var offer = new TradeOffer<string>();
+            offer.Add("a", 30, 40);
+            offer.Add("b", 65, 70);
+            var cargo = new Dictionary<string, int> { ["a"] = 10, ["b"] = 100 };
+            Check(Match(offer, cargo, "a", "b"), "didn't notice");
+            Check(offer.CountOf("a") == 10 && offer.CountOf("b") == 85, "offers a different amount after sorting");
+            Check(!Match(offer, cargo, "a", "b"), "didn't settle");
+        }
+
+        private static void OfferAlwaysCovered()
+        {
+            var random = new Random(1);
+            string[] stacks = { "a", "b", "c", "d" };
+            for (int run = 0; run < 2000; run++)
+            {
+                var offer = new TradeOffer<string>();
+                var cargo = stacks.ToDictionary(s => s, s => random.Next(1, 50));
+                foreach (string s in stacks) offer.Add(s, random.Next(0, 60), cargo[s]);
+                int before = stacks.Sum(offer.CountOf);
+                foreach (string s in stacks) cargo[s] = random.Next(0, 50);
+                Match(offer, cargo, stacks);
+                Check(stacks.All(s => offer.CountOf(s) <= cargo[s]), "offers more than there is");
+                Check(stacks.Sum(offer.CountOf) == Math.Min(before, cargo.Values.Sum()), "lost or gained items");
+                Check(offer.Items.All(s => offer.CountOf(s) > 0), "kept an empty entry");
+            }
+        }
+
+        private static void RoomsPrivateByDefault()
+        {
+            Check(default(RoomAccess) == RoomAccess.Private, "an unset room is public");
+            Check(RoomRules.AccessFor(true, false) == RoomAccess.Private, "made a public room while they're off");
+            Check(RoomRules.AccessFor(false, true) == RoomAccess.Private, "made a public room without being asked");
+            Check(RoomRules.AccessFor(true, true) == RoomAccess.Public, "couldn't make a public room");
+        }
+
+        private static void RoomJoining()
+        {
+            Check(RoomRules.CanJoin(RoomAccess.Private, true, 1, false) == JoinAnswer.Yes, "an invite didn't work");
+            Check(RoomRules.CanJoin(RoomAccess.Private, false, 1, true) == JoinAnswer.NotInvited, "joined without an invite");
+            Check(RoomRules.CanJoin((RoomAccess)99, false, 1, true) == JoinAnswer.NotInvited, "an unknown kind of room was open");
+            Check(RoomRules.CanJoin(RoomAccess.Private, true, RoomRules.PrivatePlaces, false) == JoinAnswer.Full, "too many in a private room");
+            Check(RoomRules.CanJoin(RoomAccess.Public, false, 1, true) == JoinAnswer.Yes, "couldn't join a public room");
+            Check(RoomRules.CanJoin(RoomAccess.Public, true, 1, false) == JoinAnswer.PublicRoomsOff, "joined a public room while they're off");
+            Check(RoomRules.CanJoin(RoomAccess.Public, false, RoomRules.PublicPlaces, true) == JoinAnswer.Full, "too many in a public room");
+        }
+
+        private static void FairTrades()
+        {
+            Check(FairTrade.IsFair(100, 100) && FairTrade.IsFair(100, 80) && FairTrade.IsFair(80, 100), "refused a fair trade");
+            Check(!FairTrade.IsFair(100, 79) && !FairTrade.IsFair(79, 100), "allowed more than 20%");
+            Check(!FairTrade.IsFair(10000, 7999) && FairTrade.GapPercent(10000, 7999) == 21, "rounded an unfair trade down");
+            Check(!FairTrade.IsFair(0, 5) && FairTrade.GapPercent(5, 0) == 100, "a gift counts as fair");
+            Check(FairTrade.GapPercent(long.MaxValue, long.MaxValue) == 0 && !FairTrade.IsFair(long.MaxValue, 1), "huge values broke it");
+        }
+
+        private static void FairRooms()
+        {
+            var fair = new TradeRoom(RoomAccess.Public, true);
+            var open = new TradeRoom(RoomAccess.Public, false);
+            Check(fair.MustBeFair(false) && fair.MustBeFair(true), "someone got around the room's rule");
+            Check(open.MustBeFair(true), "an open room switched off the player's own rule");
+            Check(!open.MustBeFair(false), "refused trades nobody asked to limit");
+            Check(fair.TradeRule != open.TradeRule, "the list shows both the same");
+        }
+
+        private static void RoomList()
+        {
+            var fair = new TradeRoom(RoomAccess.Public, true);
+            var open = new TradeRoom(RoomAccess.Public, false);
+            var hidden = new TradeRoom(RoomAccess.Private, true);
+            Check(fair.ShowInList(true) && !open.ShowInList(true), "the filter doesn't work");
+            Check(fair.ShowInList(false) && open.ShowInList(false), "hid rooms without the filter");
+            Check(!hidden.ShowInList(true) && !hidden.ShowInList(false), "listed a private room");
+        }
+
+        private static void SafeNames()
+        {
+            Check(PlayerName.Clean("Bob") == "Bob", "changed a normal name");
+            Check(PlayerName.Clean("<size=900>Bob</size>") == "(size=900)Bob(/size)", "kept formatting");
+            Check(PlayerName.Clean("a\nb\t\0c") == "abc", "kept control characters");
+            foreach (string empty in new[] { null, "", "  ", "\n" })
+                Check(PlayerName.Clean(empty) == "Unnamed player", "showed an empty name");
+            Check(PlayerName.Clean(new string('x', 500)) == new string('x', PlayerName.MaxLength) + "...", "too long");
+            string cut = PlayerName.Clean(new string('x', PlayerName.MaxLength - 1) + "\U0001F600 more");
+            Check(cut == new string('x', PlayerName.MaxLength - 1) + "...", "cut an emoji in half");
         }
     }
 }

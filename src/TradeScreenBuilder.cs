@@ -17,7 +17,7 @@ namespace QuasiTrade
     }
 
     /// <summary>
-    /// Builds our screen from copies of the game's own cargo screen, so it looks native.
+    /// Builds our screens from copies of the game's own cargo screen, so it looks native.
     /// Sizes are in the game's UI units. The screen is 640 wide, and (0, 0) is its centre.
     /// </summary>
     internal sealed class TradeScreenBuilder
@@ -35,11 +35,29 @@ namespace QuasiTrade
             _buttonTemplate = buttonTemplate;
         }
 
+        /// <summary>Our screen of this type, built first if needed.</summary>
+        public static T GetOrBuild<T>(Action<T, TradeScreenBuilder> arrange) where T : MonoBehaviour
+        {
+            // The game empties this list and destroys our screens whenever the player leaves the ship.
+            var views = (Dictionary<Type, object>)Read(SingletonMonoBehaviour<UI>.Instance, "_instantiatedViews");
+            object existing;
+            if (views.TryGetValue(typeof(T), out existing) && existing as T != null) return (T)existing;
+
+            if (!TypeCache.UiViews.ContainsKey(typeof(T)))
+                throw new InvalidOperationException("the game didn't register our screen");
+            var source = UI.Get<ArsenalScreen>();
+            if (source == null) throw new InvalidOperationException("the game's cargo screen is missing");
+
+            T built = Build(source, arrange);
+            views[typeof(T)] = built;
+            return built;
+        }
+
         /// <summary>
         /// Copies the cargo screen and strips it down to one panel and the Back button. Then
         /// "arrange" adds the rest. Everything stays switched off until the game shows it.
         /// </summary>
-        public static TradeScreen Build(ArsenalScreen source, Action<TradeScreen, TradeScreenBuilder> arrange)
+        private static T Build<T>(ArsenalScreen source, Action<T, TradeScreenBuilder> arrange) where T : MonoBehaviour
         {
             // Copy into a switched-off parent, so none of the copied scripts start running yet.
             var holder = new GameObject("QuasiTradeHolder", typeof(RectTransform));
@@ -48,7 +66,7 @@ namespace QuasiTrade
             try
             {
                 GameObject root = Object.Instantiate(source.gameObject, holder.transform, false);
-                root.name = nameof(TradeScreen);
+                root.name = typeof(T).Name;
                 root.SetActive(false);
 
                 var original = root.GetComponent<ArsenalScreen>();
@@ -69,7 +87,7 @@ namespace QuasiTrade
                 List<KeyValuePair<FieldInfo, object>> cargoFields = CargoScreenFields(original, source);
                 if (!grid.IsChildOf(window) || !caption.IsChildOf(window))
                     throw new InvalidOperationException("the game's cargo panel is laid out differently. Did the game update?");
-                Object.DestroyImmediate(original); // TradeScreen takes its place
+                Object.DestroyImmediate(original); // our screen takes its place
 
                 var keep = new[] { window, grid, caption, back };
                 HideAllExcept(root.transform, keep);
@@ -91,8 +109,9 @@ namespace QuasiTrade
 
                 back.GetComponent<CommonButton>().OnClick += (button, clicks) => UI.Back(true);
 
-                var screen = root.AddComponent<TradeScreen>();
-                foreach (var field in cargoFields) field.Key.SetValue(screen, field.Value);
+                T screen = root.AddComponent<T>();
+                if (screen is ScreenWithShipCargo)
+                    foreach (var field in cargoFields) field.Key.SetValue(screen, field.Value);
                 arrange(screen, new TradeScreenBuilder(root.transform, PanelFrom(window, caption), recycle.gameObject));
                 root.transform.SetParent(UI.ScreenRoot, false);
                 return screen;
@@ -112,7 +131,21 @@ namespace QuasiTrade
             string titlePath = PathFrom(_firstPanel.Window, _firstPanel.Title.transform);
             Transform copy = Object.Instantiate(_firstPanel.Window.gameObject, _root, false).transform;
             Transform title = copy.Find(titlePath);
-            foreach (ItemTabsView tabs in copy.GetComponentsInChildren<ItemTabsView>(true))
+            RemoveCargoControls(copy, title);
+            return PanelFrom(copy, title);
+        }
+
+        /// <summary>Turns the screen's own panel into an empty window with a title.</summary>
+        public void MakePlainWindow(float x, float top, float height)
+        {
+            RemoveCargoControls(_firstPanel.Window, _firstPanel.Title.transform);
+            Object.DestroyImmediate(_firstPanel.Grid.gameObject);
+            Place(_firstPanel.Window, x, top, _firstPanel.Window.sizeDelta.x, height);
+        }
+
+        private static void RemoveCargoControls(Transform window, Transform title)
+        {
+            foreach (ItemTabsView tabs in window.GetComponentsInChildren<ItemTabsView>(true))
                 Object.DestroyImmediate(tabs.gameObject);
 
             var bar = (RectTransform)title.parent;
@@ -120,7 +153,6 @@ namespace QuasiTrade
                 button.gameObject.SetActive(false);
             bar.anchoredPosition = new Vector2(0, bar.anchoredPosition.y);
             bar.sizeDelta = new Vector2(0, bar.sizeDelta.y);
-            return PanelFrom(copy, title);
         }
 
         /// <summary>Puts a panel at the given centre and top edge, tall enough for the given slot height.</summary>
@@ -135,7 +167,27 @@ namespace QuasiTrade
 
         public CommonButton AddButton(string text, float x, float top, float width, Action clicked)
         {
-            GameObject copy = Object.Instantiate(_buttonTemplate, _root, false);
+            CommonButton button = CopyButton(_buttonTemplate, _root, text, clicked);
+            var rect = (RectTransform)button.transform;
+            Place(rect, x, top, width, rect.sizeDelta.y);
+            RectTransform label = button.CaptionLabel.Text.rectTransform;
+            label.sizeDelta = new Vector2(width - 6, label.sizeDelta.y);
+            button.gameObject.SetActive(true);
+            return button;
+        }
+
+        /// <summary>Copies one of the game's buttons, without its hotkey. The copy starts switched off.</summary>
+        public static CommonButton CopyButton(GameObject template, Transform parent, string text, Action clicked)
+        {
+            // Copy into a switched-off parent, so the copy doesn't start running with the original's hotkey.
+            var holder = new GameObject("QuasiTradeHolder", typeof(RectTransform));
+            holder.SetActive(false);
+            holder.transform.SetParent(parent, false);
+            GameObject copy = Object.Instantiate(template, holder.transform, false);
+            copy.SetActive(false);
+            copy.transform.SetParent(parent, false);
+            Object.DestroyImmediate(holder);
+
             copy.name = text;
             var button = copy.GetComponent<HotkeyButton>();
 
@@ -149,14 +201,9 @@ namespace QuasiTrade
             if (label == null) throw new InvalidOperationException("the game's button has no caption");
             Field(label, "_label").SetValue(label, ""); // or it would put the original caption back
             RectTransform labelRect = label.Text.rectTransform;
-            labelRect.anchoredPosition = new Vector2(4, labelRect.anchoredPosition.y);
-            labelRect.sizeDelta = new Vector2(width - 6, labelRect.sizeDelta.y);
+            labelRect.anchoredPosition = new Vector2(4, labelRect.anchoredPosition.y); // where the key was
             button.SetRawCaption(text);
-
-            var rect = (RectTransform)copy.transform;
-            Place(rect, x, top, width, rect.sizeDelta.y);
             button.OnClick += (sender, clicks) => clicked();
-            copy.SetActive(true);
             return button;
         }
 
@@ -166,6 +213,12 @@ namespace QuasiTrade
             copy.name = "Message";
             Place((RectTransform)copy.transform, x, top, width, height);
             return copy.GetComponent<TextMeshProUGUI>();
+        }
+
+        /// <summary>The game's titles have a cream first letter.</summary>
+        public static string Title(string text)
+        {
+            return "<color=#FFFEC1>" + text[0] + "</color>" + text.Substring(1);
         }
 
         /// <summary>

@@ -20,6 +20,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Reference Include="0Harmony" HintPath="$(ManagedPath)0Harmony.dll" Private="false" />
     <Reference Include="Assembly-CSharp" HintPath="$(ManagedPath)Assembly-CSharp.dll" Private="false" />
     <Reference Include="com.rlabrecque.steamworks.net" HintPath="$(ManagedPath)com.rlabrecque.steamworks.net.dll" Private="false" />
     <Reference Include="SimpleJSON" HintPath="$(ManagedPath)SimpleJSON.dll" Private="false" />

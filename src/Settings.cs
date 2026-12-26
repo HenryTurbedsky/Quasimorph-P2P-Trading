@@ -11,8 +11,22 @@ namespace QuasiTrade
     /// </summary>
     internal static class Settings
     {
+        // These starting values are the defaults.
+
         /// <summary>Turns on the trade screen with a pretend friend. Off for normal players.</summary>
         public static bool TestMode { get; private set; }
+
+        /// <summary>Lets the other player in a trade see our cargo and ask for items.</summary>
+        public static bool ShareCargo { get; private set; } = true;
+
+        /// <summary>Lets strangers trade with the player. Off by default, so rooms are private.</summary>
+        public static bool PublicRooms { get; private set; }
+
+        /// <summary>Refuses trades that aren't about even in value (FairTrade), in public rooms.</summary>
+        public static bool FairInPublic { get; private set; } = true;
+
+        /// <summary>The same for private rooms. Off by default, so friends can give gifts.</summary>
+        public static bool FairInPrivate { get; private set; }
 
         private static string FilePath
         {
@@ -23,26 +37,52 @@ namespace QuasiTrade
             }
         }
 
+        public static bool FairTradesOnly(RoomAccess access)
+        {
+            return access == RoomAccess.Public ? FairInPublic : FairInPrivate;
+        }
+
         public static void Load()
         {
             try
             {
-                if (File.Exists(FilePath)) TestMode = JSON.Parse(File.ReadAllText(FilePath))["TestMode"].AsBool;
-                else Save(false); // so there's a file to edit
+                JSONNode json = File.Exists(FilePath) ? JSON.Parse(File.ReadAllText(FilePath)) : new JSONObject();
+                bool complete = true;
+                TestMode = Read(json, nameof(TestMode), TestMode, ref complete);
+                ShareCargo = Read(json, nameof(ShareCargo), ShareCargo, ref complete);
+                PublicRooms = Read(json, nameof(PublicRooms), PublicRooms, ref complete);
+                FairInPublic = Read(json, nameof(FairInPublic), FairInPublic, ref complete);
+                FairInPrivate = Read(json, nameof(FairInPrivate), FairInPrivate, ref complete);
+                if (!complete) Save(TestMode, ShareCargo, PublicRooms, FairInPublic, FairInPrivate); // so every setting is there to edit
             }
             catch (Exception e)
             {
-                Debug.LogWarning("[QuasiTrade] Couldn't read the settings, so TEST mode is off: " + e.Message);
+                Debug.LogWarning("[QuasiTrade] Couldn't read all the settings, so the rest use the defaults: " + e.Message);
             }
         }
 
-        public static void Save(bool testMode)
+        private static bool Read(JSONNode json, string name, bool ifMissing, ref bool complete)
+        {
+            if (json[name] != null) return json[name].AsBool;
+            complete = false;
+            return ifMissing;
+        }
+
+        public static void Save(bool testMode, bool shareCargo, bool publicRooms, bool fairInPublic, bool fairInPrivate)
         {
             var json = new JSONObject();
-            json["TestMode"] = testMode;
+            json[nameof(TestMode)] = testMode;
+            json[nameof(ShareCargo)] = shareCargo;
+            json[nameof(PublicRooms)] = publicRooms;
+            json[nameof(FairInPublic)] = fairInPublic;
+            json[nameof(FairInPrivate)] = fairInPrivate;
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
             File.WriteAllText(FilePath, json.ToString(2));
             TestMode = testMode;
+            ShareCargo = shareCargo;
+            PublicRooms = publicRooms;
+            FairInPublic = fairInPublic;
+            FairInPrivate = fairInPrivate;
         }
     }
 }

@@ -18,12 +18,19 @@ To look for yourself, decompile `Quasimorph_Data\Managed\Assembly-CSharp.dll` wi
 - The game destroys its ship screens on leaving the ship, ours included, so build it again when needed.
 - `ItemGrid.Initialize(storage)` draws any `ItemStorage`, with the game's icons, counts and tooltips.
 - `ArsenalScreen` and `FastTradeScreen` are the ship cargo screens. Both extend `ScreenWithShipCargo`, which owns the cargo panel.
-- `TradeScreen` extends `ScreenWithShipCargo` too, and gets tabs, names, sorting and hotkeys from it. The game fills its `[Inject]` fields only when the ship loads, so we copy them from `ArsenalScreen` and then swap in a copied `MagnumCargo`.
-- Some of that shared code reaches real save data even when given a copy: the right-click menu can unlock data disks, tab settings are shared, and `AddCargo` can unlock an achievement. `TradeScreen` turns the first two off.
-- `UI.Drag` only moves items after a screen calls `Enable`. Leave it off for copies, or a copy could be dragged into real cargo.
+- `TradeScreen` extends `ScreenWithShipCargo` too, and gets tabs, names, sorting and hotkeys from it. The game fills its `[Inject]` fields only when the ship loads, so we copy them from `ArsenalScreen`. To show the friend's cargo we swap in another `MagnumCargo`.
+- Some of that shared code changes the save: the right-click menu can unlock data disks, tab settings are shared, and `AddCargo` can unlock an achievement. `TradeScreen` turns the first two off.
+- `UI.Drag` only moves items after a screen calls `Enable`. `ScreenWithShipCargo.Configure` calls it, so `TradeScreen` calls `Disable` right after. That also clears the callbacks controllers use to open the item menu.
+- All drags start in `DragController.BeginDrag` and end in `EndDrag`. Dropping an item on another can swap them and leave the other one in the player's hand, without `BeginDrag`.
+- `EndDrag` puts an item back where it was if `CanDropItemInStorage` says no.
+- The game creates `MagnumCargo` only when a game starts or loads, so item references stay good through missions.
+- Harmony 2.4.3 ships with the game as `0Harmony.dll`.
+- Sorting can join a stack to another. The joined item leaves the cargo and its `Storage` becomes null.
+- `BasePickupItem.LockCounter` is the game's reload timer: turns left until a weapon is loaded, during missions. Backpacks and vests holding a reloading weapon get locked too. Nothing on the ship counts it down for cargo, and disassembling from the ship menu, recycling and sorting don't check it. It's also saved with the item, so don't use it for offers.
 
 ## Items
 
+- `ItemsPrices.GetPrice(id)` is the world price in this save. It starts at the item's base price and is updated every few months of game time, so two saves can disagree. It goes by item id only: damage, loaded ammo and remaining uses don't count.
 - An item is a `PickupItem` with a list of components: stack size, condition, uses, ammo, traits, expiry and so on.
 - `SaveToJSON.CreateNode(item)` turns a whole item into JSON. The result is wrapped as `Type` and `Content`.
 - `LoadFromJSON.LoadJSON(obj, node)` fills an object from JSON. For an item, pass the `Content` part and a new `PickupItem`.

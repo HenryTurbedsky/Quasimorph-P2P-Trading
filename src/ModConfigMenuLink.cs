@@ -13,8 +13,6 @@ namespace QuasiTrade
     /// </summary>
     internal static class ModConfigMenuLink
     {
-        private const string TestModeKey = "TestMode";
-
         public static void TryRegister()
         {
             Assembly menu = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "MCM");
@@ -32,13 +30,23 @@ namespace QuasiTrade
                 if (newSetting == null || register == null) throw new MissingMethodException("its interface has changed");
 
                 var settings = (IList)Activator.CreateInstance(list);
-                settings.Add(newSetting.Invoke(new object[]
-                {
-                    TestModeKey, Settings.TestMode, "Testing", false,
-                    "Lets you try the trade screen with a pretend friend by pressing F9 on the ship. "
-                        + "It only uses copies, so your real cargo doesn't change.",
-                    "TEST mode"
-                }));
+                Action<string, bool, bool, string, string, string> add = (key, now, byDefault, group, name, help) =>
+                    settings.Add(newSetting.Invoke(new object[] { key, now, group, byDefault, help, name }));
+
+                const string fairHelp = "You can't accept a trade if the two sides differ by more than 20% in value, "
+                    + "using the prices in your own game. This also refuses gifts. ";
+                add(nameof(Settings.ShareCargo), Settings.ShareCargo, true, "Trading", "Share my cargo",
+                    "On: the player you trade with can see your ship cargo and ask for items. "
+                        + "You still choose what to offer. Off: they only see what you offer.");
+                add(nameof(Settings.PublicRooms), Settings.PublicRooms, false, "Trade rooms", "Allow public rooms",
+                    "Off: only private rooms, for people who were invited. On: you can also open and join "
+                        + "public rooms with strangers. Rooms aren't in the mod yet, so this does nothing for now.");
+                add(nameof(Settings.FairInPublic), Settings.FairInPublic, true, "Trade rooms", "Only fair trades: public rooms",
+                    fairHelp + "Rooms aren't in the mod yet, so this does nothing for now.");
+                add(nameof(Settings.FairInPrivate), Settings.FairInPrivate, false, "Trade rooms", "Only fair trades: private rooms",
+                    fairHelp + "Trades with the pretend friend count as private.");
+                add(nameof(Settings.TestMode), Settings.TestMode, false, "Testing", "TEST mode",
+                    "Lets you try the trade screen with a pretend friend by pressing F9 on the ship. No items change hands.");
                 MethodInfo onSaved = typeof(ModConfigMenuLink).GetMethod(nameof(Saved), BindingFlags.Static | BindingFlags.NonPublic);
                 register.Invoke(null, new object[] { "QuasiTrade", settings, Delegate.CreateDelegate(saved, onSaved) });
             }
@@ -54,7 +62,9 @@ namespace QuasiTrade
             message = "";
             try
             {
-                Settings.Save(Convert.ToBoolean(values[TestModeKey]));
+                Func<string, bool> on = key => Convert.ToBoolean(values[key]);
+                Settings.Save(on(nameof(Settings.TestMode)), on(nameof(Settings.ShareCargo)), on(nameof(Settings.PublicRooms)),
+                    on(nameof(Settings.FairInPublic)), on(nameof(Settings.FairInPrivate)));
                 return true;
             }
             catch (Exception e)
