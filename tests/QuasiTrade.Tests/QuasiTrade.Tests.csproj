@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>LatestMajor</RollForward>
+  </PropertyGroup>
+  <!-- Only the files that don't touch the game or Steam, so tests run anywhere. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\IPeerTransport.cs" />
+    <Compile Include="..\..\src\Message.cs" />
+    <Compile Include="..\..\src\HelloSession.cs" />
+  </ItemGroup>
+</Project>

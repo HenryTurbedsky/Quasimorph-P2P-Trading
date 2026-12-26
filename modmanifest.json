@@ -1,0 +1,10 @@
+{
+  "UniqueModName": "QuasiTrade_P2PTest",
+  "Assemblies": [
+    "QuasiTrade.dll"
+  ],
+  "Dependencies": [],
+  "SteamTags": [
+    "Utility"
+  ]
+}
