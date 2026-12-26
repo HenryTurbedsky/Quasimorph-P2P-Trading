@@ -43,6 +43,15 @@ namespace QuasiTrade.Tests
                 ("mentions different game versions", OtherGameVersion),
                 ("reports a send error", SendError),
                 ("reports a broken link", BrokenLink),
+                ("trade needs both accepts", TradeNeedsBoth),
+                ("changing an offer clears both accepts", ChangeClearsAccepts),
+                ("ignores an accept for an old offer", StaleAccept),
+                ("an empty trade can't be accepted, a gift can", EmptyTrade),
+                ("a finished trade can't be changed", FinishedTrade),
+                ("splits stacks correctly", StackAmounts),
+                ("only shared cargo can be asked for", AskNeedsSharing),
+                ("requests are limited and not repeated", AskLimits),
+                ("a request follows a merged stack", AskFollowsMerge),
             };
 
             int failed = 0;
@@ -202,6 +211,112 @@ namespace QuasiTrade.Tests
             a.Transport.Fail(2, "Steam code 5003");
             Check(!a.Session.IsWaitingFor(2), "still waiting");
             Check(a.Last.Contains("5003"), a.Last);
+        }
+
+        private static TradeDeal DealWithOffers()
+        {
+            var deal = new TradeDeal();
+            deal.ChangeMine(false);
+            deal.ChangeTheirs(false);
+            return deal;
+        }
+
+        private static bool TheyAcceptNow(TradeDeal deal)
+        {
+            return deal.AcceptTheirs(deal.MyRevision, deal.TheirRevision);
+        }
+
+        private static void TradeNeedsBoth()
+        {
+            var deal = DealWithOffers();
+            Check(deal.AcceptMine() && !deal.Done, "done after one accept");
+            Check(deal.TakeBackMine() && TheyAcceptNow(deal) && !deal.Done, "done after I took mine back");
+            Check(deal.AcceptMine() && deal.Done, "not done after both accepts");
+        }
+
+        private static void ChangeClearsAccepts()
+        {
+            var deal = DealWithOffers();
+            deal.AcceptMine();
+            deal.ChangeTheirs(false);
+            Check(!deal.IAccepted, "my accept survived their change");
+            TheyAcceptNow(deal);
+            deal.ChangeMine(false);
+            Check(!deal.TheyAccepted, "their accept survived my change");
+        }
+
+        private static void StaleAccept()
+        {
+            var deal = DealWithOffers();
+            int mine = deal.MyRevision, theirs = deal.TheirRevision;
+            deal.ChangeMine(false);
+            Check(!deal.AcceptTheirs(mine, theirs) && !deal.TheyAccepted, "accepted my old offer");
+            mine = deal.MyRevision;
+            deal.ChangeTheirs(false);
+            Check(!deal.AcceptTheirs(mine, theirs) && !deal.TheyAccepted, "accepted their old offer");
+        }
+
+        private static void EmptyTrade()
+        {
+            var deal = new TradeDeal();
+            Check(!deal.AcceptMine() && !TheyAcceptNow(deal), "accepted an empty trade");
+            deal.ChangeMine(false);
+            Check(deal.AcceptMine() && TheyAcceptNow(deal) && deal.Done, "couldn't give a gift");
+        }
+
+        private static void FinishedTrade()
+        {
+            var deal = DealWithOffers();
+            deal.AcceptMine();
+            TheyAcceptNow(deal);
+            Check(!deal.ChangeMine(true) && !deal.ChangeTheirs(true) && !deal.TakeBackMine() && deal.Done,
+                "a finished trade changed");
+        }
+
+        private static void AskNeedsSharing()
+        {
+            var requests = new TradeRequests<string>();
+            Check(!requests.Ask("ammo") && requests.Count == 0, "asked for cargo that isn't shared");
+            requests.Share(true);
+            Check(requests.Ask("ammo") && requests.Contains("ammo"), "couldn't ask");
+            requests.Share(false);
+            Check(requests.Count == 0, "requests stayed after sharing stopped");
+            requests.Share(true);
+            Check(requests.Count == 0, "old requests came back");
+        }
+
+        private static void AskLimits()
+        {
+            var requests = new TradeRequests<string>();
+            requests.Share(true);
+            Check(requests.Ask("0") && !requests.Ask("0") && requests.Count == 1, "asked twice");
+            for (int i = 1; i < 100; i++) requests.Ask(i.ToString());
+            Check(requests.Full && requests.Count == TradeRequests<string>.Limit, "no limit");
+            Check(requests.Remove("0") && !requests.Remove("0") && requests.Ask("new"), "couldn't swap a request");
+        }
+
+        private static void AskFollowsMerge()
+        {
+            var requests = new TradeRequests<string>();
+            requests.Share(true);
+            requests.Ask("a");
+            requests.Ask("b");
+            requests.Replace("a", "c");
+            Check(requests.Contains("c") && !requests.Contains("a"), "didn't follow the stack");
+            requests.Replace("b", "c");
+            Check(requests.Count == 1, "the same stack is listed twice");
+            requests.Replace("c", null);
+            Check(requests.Count == 0, "kept a stack that's gone");
+        }
+
+        private static void StackAmounts()
+        {
+            Check(TradeDeal.CountToMove(120, StackAmount.All) == 120, "all");
+            Check(TradeDeal.CountToMove(120, StackAmount.Half) == 60, "half of an even stack");
+            Check(TradeDeal.CountToMove(5, StackAmount.Half) == 3, "half of an odd stack");
+            Check(TradeDeal.CountToMove(1, StackAmount.Half) == 1, "half of one");
+            Check(TradeDeal.CountToMove(5, StackAmount.One) == 1, "one");
+            Check(TradeDeal.CountToMove(0, StackAmount.One) == 0, "empty stack");
         }
     }
 }

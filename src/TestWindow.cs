@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace QuasiTrade
 {
-    /// <summary>Plain test window. F8 opens and closes it.</summary>
+    /// <summary>Plain test window. F8 opens and closes it. F9 opens the trade screen.</summary>
     public sealed class TestWindow : MonoBehaviour
     {
         private const int WindowId = 742101;
@@ -105,6 +105,16 @@ namespace QuasiTrade
                 _nextRefresh = 0;
                 e.Use();
             }
+            else if (e.type == EventType.KeyDown && e.keyCode == KeyCode.F9)
+            {
+                e.Use();
+                string problem = TradeScreen.Toggle();
+                if (problem != null)
+                {
+                    Report(problem);
+                    _open = true;
+                }
+            }
             if (_open) _rect = GUILayout.Window(WindowId, _rect, DrawWindow, "QuasiTrade connection test (F8)");
         }
 
@@ -122,6 +132,8 @@ namespace QuasiTrade
                 GUI.enabled = true;
             }
             GUILayout.EndScrollView();
+            if (Settings.TestMode)
+                GUILayout.Label("TEST mode is on. On the ship, press F9 to try the trade screen with a pretend friend.");
             foreach (string line in _lines) GUILayout.Label(line);
             GUI.DragWindow();
         }

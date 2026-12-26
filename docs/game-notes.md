@@ -10,6 +10,18 @@ To look for yourself, decompile `Quasimorph_Data\Managed\Assembly-CSharp.dll` wi
 - If a mod has two hooks of the same type in different methods, the second one is registered twice (`UserModSystem.GrabMethods`). Use one method per hook type.
 - The game starts Steam and runs its callbacks itself (`SteamManager`). It doesn't use Steam networking, so our channel has no competition from the game.
 
+## Adding our own screens
+
+- `UI` manages screens. `UI.Chain<T>().HideAll().Show()` opens one, `UI.Back()` or Escape closes it.
+- `TypeCache` scans mod DLLs for classes marked `[UIView]` and registers them as screens.
+- For a registered screen, `UI.LoadViews` loads the prefab `UI/<group>/<class name>` and throws if it's missing. We have no prefab, so `TradeScreen` uses a made-up group number and adds itself to `UI._instantiatedViews`.
+- The game destroys its ship screens on leaving the ship, ours included, so build it again when needed.
+- `ItemGrid.Initialize(storage)` draws any `ItemStorage`, with the game's icons, counts and tooltips.
+- `ArsenalScreen` and `FastTradeScreen` are the ship cargo screens. Both extend `ScreenWithShipCargo`, which owns the cargo panel.
+- `TradeScreen` extends `ScreenWithShipCargo` too, and gets tabs, names, sorting and hotkeys from it. The game fills its `[Inject]` fields only when the ship loads, so we copy them from `ArsenalScreen` and then swap in a copied `MagnumCargo`.
+- Some of that shared code reaches real save data even when given a copy: the right-click menu can unlock data disks, tab settings are shared, and `AddCargo` can unlock an achievement. `TradeScreen` turns the first two off.
+- `UI.Drag` only moves items after a screen calls `Enable`. Leave it off for copies, or a copy could be dragged into real cargo.
+
 ## Items
 
 - An item is a `PickupItem` with a list of components: stack size, condition, uses, ammo, traits, expiry and so on.

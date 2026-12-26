@@ -8,7 +8,8 @@ README.md has the roadmap and build commands. docs/game-notes.md has what we kno
 - Peer-to-peer through Steam only. A third-party server was considered and put aside. It would only be needed for offline trades or a public marketplace.
 - Only Steam friends are accepted.
 - Trading will only be allowed on the ship, not during missions.
-- MCM (Mod Configuration Menu) support comes later and stays optional, so players don't need it installed.
+- MCM (Mod Configuration Menu) is optional, so players don't need it installed. We keep settings in our own file and only link to MCM if it's there.
+- Everything with the pretend friend is behind TEST mode, a setting that's off by default.
 - "QuasiTrade" is a working title for the mod. The repository is Quasimorph-P2P-Trading, and it is public.
 
 ## Where things stand
@@ -21,12 +22,21 @@ README.md has the roadmap and build commands. docs/game-notes.md has what we kno
 
 - `src/Plugin.cs`: entry point, called by the game after configs load
 - `src/TestWindow.cs`: temporary F8 window, Steam start-up and friend list
+- `src/TradeScreen.cs`: F9 trade screen with a pretend friend. Extends the game's cargo screen class, but works on copies only
+- `src/TradeScreenBuilder.cs`: makes our panels, buttons and text from copies of the game's cargo screen
+- `src/TradeDeal.cs`: who accepted which offers. Tested, no game types
+- `src/Settings.cs`: our settings file, `Quasimorph_ModConfigs/QuasiTrade/config.json`
+- `src/ModConfigMenuLink.cs`: adds the settings to MCM if it's installed, without referencing it
+- `src/TradeRequests.cs`: which stacks a player asked for, and only while cargo is shared. Tested, no game types
+- `src/SlotMarkers.cs`: yellow frames around requested items
+- `src/CargoCopy.cs`: copies the ship cargo without changing the original, and makes the pretend friend's cargo
+- `src/LayoutLog.cs`: development helper, writes the game's screen layout to `QuasiTrade_layout.txt` next to Player.log
 - `src/SteamTransport.cs`: the only file that sends or receives through Steam
 - `src/HelloSession.cs`: who said what to whom, timeouts, replies
 - `src/Message.cs`: the byte format, with a tag and protocol number
 - `src/IPeerTransport.cs`: lets the tests replace Steam with a fake network
 
-Keep `HelloSession`, `Message` and future trade logic free of Unity, Steam and game types, so the tests can run without the game.
+Keep `HelloSession`, `Message`, `TradeDeal`, `TradeRequests` and future trade logic free of Unity, Steam and game types, so the tests can run without the game.
 
 ## Rules
 

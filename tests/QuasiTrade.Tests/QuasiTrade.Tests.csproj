@@ -9,5 +9,7 @@
     <Compile Include="..\..\src\IPeerTransport.cs" />
     <Compile Include="..\..\src\Message.cs" />
     <Compile Include="..\..\src\HelloSession.cs" />
+    <Compile Include="..\..\src\TradeDeal.cs" />
+    <Compile Include="..\..\src\TradeRequests.cs" />
   </ItemGroup>
 </Project>
