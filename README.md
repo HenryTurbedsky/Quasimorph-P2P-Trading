@@ -5,6 +5,10 @@ A mod for [Quasimorph](https://store.steampowered.com/app/2059170) that will let
 > **This is an early test version. You can't trade with real players yet.**
 > You can try the whole trade screen with a pretend friend, and help test the Steam connection between two games.
 
+![The trade screen in Quasimorph: your cargo on the left, and what each side gives on the right](docs/images/trade-screen.png)
+
+*The trade screen in the game, trying a trade with the pretend friend. Items with a green frame and arrows are the ones on offer.*
+
 ## Download
 
 **[Download QuasiTrade 0.1.0](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/releases/download/v0.1.0/QuasiTrade-0.1.0.zip)** or see [all versions](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/releases).
