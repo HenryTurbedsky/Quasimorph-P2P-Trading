@@ -5,7 +5,9 @@
     <LangVersion>7.3</LangVersion>
     <AssemblyName>QuasiTrade</AssemblyName>
     <RootNamespace>QuasiTrade</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
+    <!-- No debug file, because the DLL would then hold the path of the folder it was built in. -->
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <GenerateDependencyFile>false</GenerateDependencyFile>
     <!-- The game's libraries ask for slightly different System versions. Harmless. -->
     <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);MSB3277</MSBuildWarningsAsMessages>
@@ -40,7 +42,24 @@
 
   <!-- dotnet build src -c Release -p:Install=true : build, then copy into the game's local mods folder -->
   <Target Name="InstallMod" AfterTargets="Build" Condition="'$(Install)' == 'true'">
-    <Copy SourceFiles="$(TargetPath);..\modmanifest.json" DestinationFolder="$(LocalModsPath)QuasiTrade_P2PTest" />
-    <Message Importance="high" Text="Installed to $(LocalModsPath)QuasiTrade_P2PTest. Restart the game to load it." />
+    <Copy SourceFiles="$(TargetPath);..\modmanifest.json" DestinationFolder="$(LocalModsPath)QuasiTrade" />
+    <Message Importance="high" Text="Installed to $(LocalModsPath)QuasiTrade. Restart the game to load it." />
+  </Target>
+
+  <!-- dotnet build src -c Release -p:Pack=true : make dist/QuasiTrade, the folder to upload to the Workshop.
+       Add -p:Testing=true for dist/QuasiTrade_TESTING, the friends-only test item with its own picture. -->
+  <Target Name="PackMod" AfterTargets="Build" Condition="'$(Pack)' == 'true'">
+    <PropertyGroup>
+      <PackFolder>..\dist\QuasiTrade</PackFolder>
+      <PackPicture>..\workshop\thumbnail.png</PackPicture>
+      <PackFolder Condition="'$(Testing)' == 'true'">..\dist\QuasiTrade_TESTING</PackFolder>
+      <PackPicture Condition="'$(Testing)' == 'true'">..\workshop\thumbnail-testing.png</PackPicture>
+    </PropertyGroup>
+    <Error Condition="'$(Configuration)' != 'Release'" Text="Pack a Release build: add -c Release." />
+    <!-- The game uploads everything in the folder, so start with an empty one. -->
+    <RemoveDir Directories="$(PackFolder)" />
+    <Copy SourceFiles="$(TargetPath);..\modmanifest.json" DestinationFolder="$(PackFolder)" />
+    <Copy SourceFiles="$(PackPicture)" DestinationFiles="$(PackFolder)\thumbnail.png" />
+    <Message Importance="high" Text="Packed into $(PackFolder)." />
   </Target>
 </Project>

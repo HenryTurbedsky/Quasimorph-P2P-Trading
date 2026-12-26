@@ -62,7 +62,26 @@ To look for yourself, decompile `Quasimorph_Data\Managed\Assembly-CSharp.dll` wi
 - [Trader++](https://github.com/michal-franc/quasimorph-trader-ux): moves items in and out of cargo. No licence in the repository as of December 2026, so don't copy code from it.
 - [Steam Networking Messages](https://partner.steamgames.com/doc/api/ISteamNetworkingMessages)
 
-## Before publishing
+## Publishing to the Workshop
 
-- Add a `thumbnail.png` and the `1.1` version tag to the manifest.
-- Say on the Workshop page what the mod sends and to whom.
+A friends-only test item is up. The public one isn't made yet. The game's console uploads mods, using the Official Developer Console Mod. The official guide covers the steps.
+
+What the commands do, from the game's code:
+
+- `mod_createworkshopitem "<folder>"` makes a new item every time it runs, so run it once and keep the id. It uploads the folder and uses `UniqueModName` as the title. It doesn't set tags, a picture, a description or who can see the item.
+- `mod_updateworkshopitem <id> "<folder>"` uploads the folder again, with the tags from the manifest and `thumbnail.png`. It leaves the title, description and visibility alone. Those are changed on the item's Steam page.
+- Paths with spaces need quotes. Everything in the folder is uploaded, so use one with only the DLL, manifest and thumbnail.
+- We haven't confirmed who can see a new item. Check its page right after making it, and set it to friends-only.
+- Workshop mods load before local ones. If two have the same `UniqueModName`, the local one is ignored, so stay unsubscribed while developing.
+
+Plan:
+
+1. Done: the `UniqueModName` is `QuasiTrade`. Changing it later resets players' on/off choice, and an old copy under the old name would load as a second mod.
+2. Done: the `1.1` tag, and `workshop/thumbnail.png`, a square crop of `docs/images/trade-screen.png`. Add the full screenshot on the item's Steam page.
+3. Done: `dotnet build src -c Release -p:Pack=true` makes a clean upload folder, `dist/QuasiTrade`.
+4. Done: the page text is in `workshop/description.txt`, in Steam's formatting.
+5. Done: a friends-only test item, titled "QuasiTrade [TESTING]". Add `-p:Testing=true` to the pack command for its folder, `dist/QuasiTrade_TESTING`. Its page text is `workshop/description-testing.txt`. Its item id is 3863979487. Update it with `mod_updateworkshopitem`, never by creating it again.
+6. Have a friend subscribe and run the F8 test.
+7. Once real trades work, launch with a new public item. We couldn't confirm that making an old item public puts it under "new". Both items keep the same `UniqueModName`, so a player subscribed to both only loads one.
+
+Open the console with the ` key at the main menu. Using it with a save loaded can turn off achievements for that save.

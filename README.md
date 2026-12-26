@@ -11,14 +11,14 @@ A mod for [Quasimorph](https://store.steampowered.com/app/2059170) that will let
 
 ## Download
 
-**[Download QuasiTrade 0.1.0](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/releases/download/v0.1.0/QuasiTrade-0.1.0.zip)** or see [all versions](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/releases).
+**[Download QuasiTrade 0.1.1](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/releases/download/v0.1.1/QuasiTrade-0.1.1.zip)** or see [all versions](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/releases).
 
 You need Quasimorph 1.1 on Steam, on Windows. It isn't on the Steam Workshop yet.
 
 ## Install
 
 1. Download the zip and unzip it.
-2. Put the `QuasiTrade_P2PTest` folder in Quasimorph's mod folder:
+2. Put the `QuasiTrade` folder in Quasimorph's mod folder:
    ```
    %USERPROFILE%\AppData\LocalLow\Magnum Scriptum LTD\Quasimorph\LocalUserPresets
    ```
@@ -26,7 +26,7 @@ You need Quasimorph 1.1 on Steam, on Windows. It isn't on the Steam Workshop yet
 
 **Can't find the mod folder?** Windows hides it. Copy the line above into the address bar of any File Explorer window. If Windows says it doesn't exist, leave off `\LocalUserPresets`, then make a folder with that name there.
 
-**To update**, close the game and replace the folder with the new one.
+**To update**, close the game and replace the folder with the new one. If you had version 0.1.0, delete its `QuasiTrade_P2PTest` folder, or the mod will run twice.
 
 **To remove it**, close the game and delete the folder. Your settings are kept separately, in the file shown under [Settings](#settings).
 

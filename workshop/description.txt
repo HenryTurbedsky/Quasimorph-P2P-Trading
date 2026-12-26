@@ -1,0 +1,35 @@
+[h1]QuasiTrade[/h1]
+A mod that will let Steam friends trade items between their single-player games.
+
+[b]This is an early test version. You can't trade with real players yet.[/b] You can try the whole trade screen with a pretend friend, and help test the Steam connection between two games.
+
+[h2]What works now[/h2]
+[list]
+[*]A Trade button above Spacecraft, with a list of your Steam friends who are in the game
+[*]The trade screen, using your real ship cargo: drag items to offer them, or browse the pretend friend's cargo and ask for things
+[*]Trades stay open while you keep playing
+[*]An option to only accept trades that are about even in value
+[/list]
+
+[h2]Try it[/h2]
+[olist]
+[*]Turn on TEST mode. With [url=https://github.com/Crynano/Mod-Configuration-Menu]Mod Configuration Menu[/url], which is optional, it's under MODS > QuasiTrade in the main menu. The [url=https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading#settings]project page[/url] explains how to do it without.
+[*]Load a save. On the main ship view, click Trade, then Pretend friend.
+[/olist]
+No items change hands, but sorting, dragging and splitting there do rearrange your real cargo. Use a new save slot to be safe.
+
+[h2]Help test the connection[/h2]
+[olist]
+[*]You and a Steam friend both subscribe and start the game through Steam.
+[*]Both press F8 at the main menu.
+[*]One of you clicks "Say hello to..." next to the other's name. CONNECTED means it worked.
+[/olist]
+
+[h2]What it sends[/h2]
+The mod uses Steam's own networking and has no server. For now it only sends a short hello, with your game version, to a friend when you click "Say hello to...", and answers hellos from your Steam friends. It ignores everyone else.
+
+[h2]Code and problems[/h2]
+All the code is on [url=https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading]GitHub[/url], where you can also report problems.
+If you installed the mod by hand before, delete that folder, or the mod may run twice.
+
+Needs Quasimorph 1.1. This is a fan project, not made or endorsed by Magnum Scriptum.

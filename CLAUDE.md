@@ -18,6 +18,7 @@ README.md has the roadmap and build commands. docs/game-notes.md has what we kno
 ## Where things stand
 
 - The mod loads in game version 1.1.625, and the F8 window signs in to Steam and says "Ready".
+- A friends-only test item is on the Workshop: id 3863979487, titled TESTING. The public launch will be a separate new item, once real trades work. See "Publishing to the Workshop" in docs/game-notes.md.
 - No message has been sent between two players yet. That test comes first. Don't build on the connection until someone has seen CONNECTED.
 - The F9 trade screen works in the game with the pretend friend: cargo tabs, offers, accepts, browsing, requests and TEST mode. It sends nothing over Steam.
 - The trade screen shows the real cargo, with the game's own dragging and stack splitting, and offers only point at items. This works in the game. The final swap is still pretend.

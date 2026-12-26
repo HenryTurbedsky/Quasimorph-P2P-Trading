@@ -4,6 +4,7 @@ obj/
 .idea/
 *.user
 *.zip
+/dist/
 
 # Game files and decompiled game code belong to Magnum Scriptum. Never commit them.
 *.dll
