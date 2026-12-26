@@ -4,6 +4,7 @@ using System.Reflection;
 using MGSC;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
 namespace QuasiTrade
@@ -213,6 +214,17 @@ namespace QuasiTrade
             copy.name = "Message";
             Place((RectTransform)copy.transform, x, top, width, height);
             return copy.GetComponent<TextMeshProUGUI>();
+        }
+
+        /// <summary>A square for a Steam picture. Steam's pictures are upside down, so this flips them.</summary>
+        public RawImage AddPicture(float x, float top, float size)
+        {
+            var picture = new GameObject("Picture", typeof(RectTransform)).AddComponent<RawImage>();
+            picture.transform.SetParent(_root, false);
+            picture.uvRect = new Rect(0, 1, 1, -1);
+            picture.raycastTarget = false;
+            Place(picture.rectTransform, x, top, size, size);
+            return picture;
         }
 
         /// <summary>The game's titles have a cream first letter.</summary>

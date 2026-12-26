@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using MGSC;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace QuasiTrade
 {
@@ -14,12 +15,13 @@ namespace QuasiTrade
     [UIView((GameLoopGroup)7421, false, false)]
     public sealed class FriendScreen : MonoBehaviour
     {
-        private const int Rows = 8;
+        private const int Rows = 7;
         private const float RefreshSeconds = 3f;
         private const float PretendAnswerSeconds = 1.5f;
         private const string PretendName = "Pretend friend";
 
         private readonly List<CommonButton> _rows = new List<CommonButton>();
+        private readonly List<RawImage> _pictures = new List<RawImage>();
         private readonly List<Action> _rowActions = new List<Action>();
         private List<SteamFriend> _friends = new List<SteamFriend>();
         private TextMeshProUGUI _message;
@@ -46,15 +48,17 @@ namespace QuasiTrade
 
         private void Arrange(TradeScreenBuilder builder)
         {
-            const float top = 88, margin = 11, rowHeight = 16, width = 214;
+            const float top = 88, margin = 11, rowHeight = 19, pictureSize = 17;
             builder.MakePlainWindow(0, top, Rows * rowHeight + 2 * margin);
             builder.FirstPanel.Title.text = TradeScreenBuilder.Title("Trade with a friend");
             for (int i = 0; i < Rows; i++)
             {
                 int row = i;
-                _rows.Add(builder.AddButton("-", 0, top - margin - row * rowHeight, width, () => RowClicked(row)));
+                float rowTop = top - margin - row * rowHeight;
+                _pictures.Add(builder.AddPicture(-98.5f, rowTop, pictureSize));
+                _rows.Add(builder.AddButton("-", 11, rowTop - 2, 192, () => RowClicked(row)));
             }
-            _message = builder.AddText(92, -68, 420, 14); // lines up with the window's left edge
+            _message = builder.AddText(92, -73, 420, 14); // lines up with the window's left edge
         }
 
         private void OnEnable()
@@ -100,16 +104,19 @@ namespace QuasiTrade
         {
             var names = new List<string>();
             var actions = new List<Action>();
+            var pictures = new List<Texture2D>();
             if (Settings.TestMode)
             {
                 names.Add(PretendName + (TradeSession.Current == null ? " (TEST)" : " (TEST): trade open"));
                 actions.Add(InvitePretendFriend);
+                pictures.Add(SteamPictures.Mine());
             }
             foreach (SteamFriend friend in _friends)
             {
                 string name = friend.Name;
                 names.Add(name);
                 actions.Add(() => Say("Can't invite " + name + " yet. Trading over Steam isn't ready."));
+                pictures.Add(SteamPictures.Of(friend.Id));
             }
 
             // If they don't all fit, the last row turns the page.
@@ -123,6 +130,8 @@ namespace QuasiTrade
                 bool turnsPage = pages > 1 && i == Rows - 1;
                 bool used = turnsPage || (i < perPage && first + i < names.Count);
                 _rows[i].gameObject.SetActive(used);
+                _pictures[i].texture = used && !turnsPage ? pictures[first + i] : null;
+                _pictures[i].enabled = _pictures[i].texture != null;
                 if (turnsPage)
                 {
                     _rows[i].SetRawCaption("More friends (page " + (_page + 1) + " of " + pages + ")");

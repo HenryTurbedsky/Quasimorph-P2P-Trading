@@ -33,6 +33,7 @@ README.md has the roadmap and build commands. docs/game-notes.md has what we kno
 - `src/TradeButton.cs`: the Trade button on the ship view, a copy of the Spacecraft button
 - `src/FriendScreen.cs`: the list of friends to trade with, plus the pretend friend in TEST mode
 - `src/SteamFriendList.cs`: which Steam friends are in the game
+- `src/SteamPictures.cs`: Steam profile pictures for the friend list
 - `src/PlayerName.cs`: makes Steam names safe to show. Tested, no game types
 - `src/TradeSession.cs`: the open trade and the pretend friend. Lives apart from the screen, so the player can play on. Must never move an item
 - `src/TradeKeeper.cs`: runs the open trade every frame, and frames offered items on the game's cargo screens
