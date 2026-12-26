@@ -20,7 +20,7 @@ To look for yourself, decompile `Quasimorph_Data\Managed\Assembly-CSharp.dll` wi
 - `ArsenalScreen` and `FastTradeScreen` are the ship cargo screens. Both extend `ScreenWithShipCargo`, which owns the cargo panel.
 - `TradeScreen` extends `ScreenWithShipCargo` too, and gets tabs, names, sorting and hotkeys from it. The game fills its `[Inject]` fields only when the ship loads, so we copy them from `ArsenalScreen`. To show the friend's cargo we swap in another `MagnumCargo`.
 - Some of that shared code changes the save: the right-click menu can unlock data disks, tab settings are shared, and `AddCargo` can unlock an achievement. `TradeScreen` turns the first two off.
-- `UI.Drag` only moves items after a screen calls `Enable`. `ScreenWithShipCargo.Configure` calls it, so `TradeScreen` calls `Disable` right after. That also clears the callbacks controllers use to open the item menu.
+- `UI.Drag` only moves items after a screen calls `Enable`, which `ScreenWithShipCargo.Configure` does. `Disable` puts back a held item and clears all callbacks. `TradeScreen` calls it before switching cargo, and leaves dragging off for the friend's cargo.
 - All drags start in `DragController.BeginDrag` and end in `EndDrag`. Dropping an item on another can swap them and leave the other one in the player's hand, without `BeginDrag`.
 - `EndDrag` puts an item back where it was if `CanDropItemInStorage` says no.
 - The game creates `MagnumCargo` only when a game starts or loads, so item references stay good through missions.
