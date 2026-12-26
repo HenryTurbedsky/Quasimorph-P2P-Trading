@@ -13,19 +13,18 @@ You need Quasimorph 1.1 on Steam, on Windows. It isn't on the Steam Workshop yet
 
 ## Install
 
-1. Close Quasimorph and unzip the download.
-2. Press **Windows+R**, paste this and press Enter:
+1. Download the zip and unzip it.
+2. Put the `QuasiTrade_P2PTest` folder in Quasimorph's mod folder:
    ```
-   %USERPROFILE%\AppData\LocalLow\Magnum Scriptum LTD\Quasimorph
+   %USERPROFILE%\AppData\LocalLow\Magnum Scriptum LTD\Quasimorph\LocalUserPresets
    ```
-   If the folder isn't found, start the game once, close it and try again.
-3. Open the `LocalUserPresets` folder, or make it if it isn't there.
-4. Copy the `QuasiTrade_P2PTest` folder into it. You should end up with `LocalUserPresets\QuasiTrade_P2PTest\QuasiTrade.dll`.
-5. Start the game through Steam and press **F8** at the main menu. A window should open and say "Ready".
+3. Start the game and press **F8** at the main menu. If a window opens and says "Ready", it's working.
+
+**Can't find the mod folder?** Windows hides it. Copy the line above into the address bar of any File Explorer window. If Windows says it doesn't exist, leave off `\LocalUserPresets`, then make a folder with that name there.
 
 **To update**, close the game and replace the folder with the new one.
 
-**To remove it**, close the game and delete the folder. Your settings are kept separately, in `Quasimorph_ModConfigs\QuasiTrade` next to the `Quasimorph` folder from step 2.
+**To remove it**, close the game and delete the folder. Your settings are kept separately, in the file shown under [Settings](#settings).
 
 ## Try the trade screen
 
@@ -77,7 +76,7 @@ Without it, start the game once with the mod, close it, then edit this file:
 - **The mod doesn't load:** check that it's on in the game's mod list, then restart the game.
 - **Your friend isn't in the list:** check that you're both online in Steam and started the game through Steam.
 - **"No answer":** try once more. The first connection can be slow.
-- **Anything else:** [open an issue](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/issues) with the lines starting with `[QuasiTrade]` from `Player.log`, in the folder from step 2 of [Install](#install). The game replaces that file each time it starts.
+- **Anything else:** [open an issue](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/issues) with the lines starting with `[QuasiTrade]` from `Player.log`. It's in the `Quasimorph` folder that holds the mod folder. The game replaces that file each time it starts.
 
 ## What it sends
 
