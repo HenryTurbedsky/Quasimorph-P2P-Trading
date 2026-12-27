@@ -17,11 +17,12 @@ namespace QuasiTrade
     internal static class TradeItems
     {
         public const int Columns = 8, Rows = 5; // the same as a cargo tab
-        private const float SaveEverySeconds = 2;
+        private const float SaveEverySeconds = 2, LookEverySeconds = 0.5f;
 
         private static readonly TradeSelection<Item> _items = new TradeSelection<Item>(Columns, Rows);
         private static MagnumCargo _cargo; // the save these items belong to
-        private static float _nextSave;
+        private static float _nextSave, _nextLook;
+        private static int _looks; // what the pictures show, as a number
         private static string _saved;
 
         /// <summary>Goes up with every change, so screens know when to redraw.</summary>
@@ -63,8 +64,7 @@ namespace QuasiTrade
         /// <summary>May it be moved around the cargo? Everything can, except during the swap.</summary>
         public static bool CanMove(Item item)
         {
-            TradeSession trade = TradeSession.Current;
-            return trade == null || !trade.Deal.Locked || !TradeSession.IsReserved(item);
+            return !TradeSession.IsSwapping(item);
         }
 
         /// <summary>Returns a problem for the player, or null if it worked.</summary>
@@ -79,14 +79,13 @@ namespace QuasiTrade
             return null;
         }
 
-        /// <summary>Unlocks an item, and takes it out of an open offer. Returns a problem, or null if it worked.</summary>
+        /// <summary>Unlocks an item, and takes it out of all open offers. Returns a problem, or null if it worked.</summary>
         public static string Remove(Item item)
         {
-            TradeSession trade = TradeSession.Current;
-            if (trade != null && trade.Deal.Locked && TradeSession.IsReserved(item)) return "That item is being traded right now.";
+            if (TradeSession.IsSwapping(item)) return "That item is being traded right now.";
             if (!_items.Remove(item)) return null;
             Changed();
-            if (trade != null) trade.NoLongerForTrade(item);
+            foreach (TradeSession trade in TradeSession.All) trade.NoLongerForTrade(item);
             return null;
         }
 
@@ -116,6 +115,14 @@ namespace QuasiTrade
             // Traded, used up by the game, or gone some other way.
             foreach (Item item in _items.Items)
                 if (!TradeSession.IsIn(_cargo, item) && _items.Remove(item)) Changed();
+            if (Time.unscaledTime >= _nextLook)
+            {
+                _nextLook = Time.unscaledTime + LookEverySeconds;
+                int looks = 0;
+                foreach (Item item in _items.Items) looks = HashCode.Combine(looks, item.Id, item.StackCount, TradeSession.ConditionOf(item));
+                if (looks != _looks) Version++;
+                _looks = looks;
+            }
             if (Time.unscaledTime < _nextSave) return;
             _nextSave = Time.unscaledTime + SaveEverySeconds;
             Save();

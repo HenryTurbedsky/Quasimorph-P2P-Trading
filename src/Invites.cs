@@ -17,6 +17,8 @@ namespace QuasiTrade
         private static readonly InviteList _list = new InviteList();
         private static readonly HashSet<ulong> _seen = new HashSet<ulong>(); // their game told us it got our invite
         private static readonly Dictionary<ulong, string> _answers = new Dictionary<ulong, string>();
+        private static readonly Dictionary<ulong, TradeRoom> _rooms = new Dictionary<ulong, TradeRoom>(); // null if it wasn't in a signal
+        private static readonly Dictionary<ulong, List<StackInfo>> _wanted = new Dictionary<ulong, List<StackInfo>>();
         private static MagnumCargo _cargo; // tells us when another save is loaded
         private static int _viewers; // the hub and the friend list, for a moment maybe both
         private static bool _viewing { get { return _viewers > 0; } }
@@ -36,13 +38,13 @@ namespace QuasiTrade
 
         private static double Now { get { return TradeNetwork.Now; } }
 
-        /// <summary>How many accepted, not counting who we're trading with now.</summary>
+        /// <summary>How many accepted, not counting who we have a trade open with.</summary>
         public static int ReadyCount
         {
             get
             {
                 return _list.Everyone.FindAll(friend => StateOf(friend) == InviteState.Ready
-                    && (TradeSession.Current == null || TradeSession.Current.FriendId != friend)).Count;
+                    && TradeSession.With(friend) == null).Count;
             }
         }
 
@@ -69,6 +71,26 @@ namespace QuasiTrade
             return _answers.TryGetValue(friend, out answer) ? answer : "";
         }
 
+        /// <summary>Someone's picture. The pretend friends borrow the player's own.</summary>
+        public static Texture2D PictureOf(ulong friend)
+        {
+            return PretendFriends.Has(friend) ? SteamPictures.Mine() : SteamPictures.Of(friend);
+        }
+
+        /// <summary>For the row of someone the player can invite. Empty if nothing is going on with them.</summary>
+        public static string StatusOf(ulong friend)
+        {
+            if (TradeNetwork.IsOnMission(friend) && StateOf(friend) != InviteState.Asked) return "on a mission";
+            if (TradeSession.With(friend) != null) return "trade open";
+            switch (StateOf(friend))
+            {
+                case InviteState.Waiting: return SeemsUnreachable(friend) ? "no answer yet" : "invited, " + MinutesLeft(friend) + " min";
+                case InviteState.Asked: return "wants to trade";
+                case InviteState.Ready: return TradeNetwork.IsWaitingForUs(friend) ? "waiting for you" : "ready to trade";
+                default: return AnswerOf(friend);
+            }
+        }
+
         public static int MinutesLeft(ulong friend)
         {
             return (int)Math.Ceiling(_list.SecondsLeft(friend, Now) / 60);
@@ -81,6 +103,32 @@ namespace QuasiTrade
                 && InviteList.LastsSeconds - _list.SecondsLeft(friend, Now) > SeenWithinSeconds;
         }
 
+        /// <summary>
+        /// The rules for a trade with them: their signal's, also after either of us left it. Trades
+        /// between friends count as private.
+        /// </summary>
+        public static TradeRoom RoomOf(ulong friend)
+        {
+            TradeRoom room;
+            _rooms.TryGetValue(friend, out room);
+            return Signals.RoomWith(friend) ?? room ?? new TradeRoom(RoomAccess.Private, false);
+        }
+
+        /// <summary>The player marked these in a trade signal, so pick them as soon as the trade is open.</summary>
+        public static void Want(ulong friend, List<StackInfo> stacks)
+        {
+            _wanted[friend] = stacks;
+        }
+
+        /// <summary>What the player marked, or null. Only once.</summary>
+        public static List<StackInfo> TakeWanted(ulong friend)
+        {
+            List<StackInfo> stacks;
+            if (!_wanted.TryGetValue(friend, out stacks)) return null;
+            _wanted.Remove(friend);
+            return stacks;
+        }
+
         // ---- What our player does ----
 
         /// <summary>Returns a problem for the player, or null if it was sent.</summary>
@@ -89,7 +137,10 @@ namespace QuasiTrade
             FollowSave();
             _seen.Remove(friend);
             _answers.Remove(friend);
+            _wanted.Remove(friend);
             if (!_list.Send(friend, Now)) return "You can only have " + InviteList.Limit + " invites at a time.";
+            _rooms[friend] = Signals.RoomWith(friend);
+            TradeNetwork.Met(friend);
             Version++;
             string problem = PretendFriends.Has(friend) ? null : TradeNetwork.Send(friend, MessageType.Invite);
             if (problem == null) return null;
@@ -116,6 +167,8 @@ namespace QuasiTrade
         public static void Forget(ulong friend)
         {
             if (_list.Remove(friend)) Version++;
+            _rooms.Remove(friend);
+            _wanted.Remove(friend);
             TradeNetwork.StopWaiting(friend);
             if (ReadyCount + AskedCount == 0) HasNews = false;
         }
@@ -144,11 +197,13 @@ namespace QuasiTrade
             }
             FollowSave();
             InviteState before = StateOf(friend);
+            TradeNetwork.Met(friend);
             if (_cargo == null || !_list.Receive(friend, Now))
             {
                 TradeNetwork.Send(friend, MessageType.InviteNo); // no save loaded, or too many invites
                 return;
             }
+            if (before == InviteState.None) _rooms[friend] = Signals.RoomWith(friend);
             if (StateOf(friend) == InviteState.Ready)
             {
                 TradeNetwork.Send(friend, MessageType.InviteYes);
@@ -235,7 +290,7 @@ namespace QuasiTrade
         /// <summary>Invites belong to the save they were made in.</summary>
         private static void FollowSave()
         {
-            var cargo = UI.Resolve<MagnumCargo>();
+            MagnumCargo cargo = TradeKeeper.Cargo;
             if (cargo != _cargo) Clear();
             _cargo = cargo;
         }
@@ -246,7 +301,7 @@ namespace QuasiTrade
         }
 
         /// <summary>News that also lights up the Trade button.</summary>
-        private static void Important(string text)
+        public static void Important(string text)
         {
             HasNews = !_viewing;
             Tell(text);
@@ -258,7 +313,8 @@ namespace QuasiTrade
             Message = text;
             Version++;
             if (_viewing) return;
-            if (TradeSession.Current != null && TradeSession.Current.Viewing) TradeSession.Current.Say(text);
+            TradeSession viewed = TradeSession.Viewed;
+            if (viewed != null) viewed.Say(text);
             else TradeSession.PopUp(text);
         }
     }

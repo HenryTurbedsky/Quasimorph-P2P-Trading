@@ -6,16 +6,20 @@ README.md has the roadmap and build commands. docs/game-notes.md has what we kno
 ## Decisions so far
 
 - Peer-to-peer through Steam only. A third-party server was considered and put aside. It would only be needed for offline trades or a public marketplace.
-- Players can invite several friends and keep playing. Invites last 10 minutes. Friends who accept wait in line, because only one trade can be open at a time. Nothing opens by itself: the Trade button lights up.
-- Only Steam friends are accepted for now. Trade rooms are planned: a Steam lobby where people see each other, with trades still between two people. Private rooms (invite only) are the default. Public ones need the `PublicRooms` setting, which is off by default.
+- Players can invite several friends and keep playing. Invites last 10 minutes. No screen opens by itself: the Trade button lights up. When one player opens the trade, the other's side starts in the background, so both see each other's items right away. Inviting someone goes back to the hub.
+- Only Steam friends can contact the player, plus the people in the trade signal they're in, and people they already had a trade with (or the other could never learn how a swap ended). Strangers have message and invite limits, never see the entire cargo, and can be ignored until the game closes. Trade rooms are called trade signals in the game: a Steam lobby where people see each other, with trades still between two people. Signals that players start are always public (the user's decision, 2026-12-26), and need the `PublicRooms` setting, which is off by default. Trades between friends outside a signal count as private.
 - Trading will only be allowed on the ship, not during missions.
-- "Only fair trades" protects a player's own save: they can't accept if the two sides differ by more than 20% (smaller side against larger), using the prices in their own game. On by default in public rooms, off in private ones. A room can also be locked to fair trades when it's made. The lock binds everyone in it, can't change later, and shows in the public room list, which can filter by it. A new room starts with its maker's own setting. We don't try to detect items made with console commands.
-- Players put up to 40 cells of items (8x5, like a cargo tab) up for trade, on the "Select items for trading" page (a click selects) or with right-click, Trade in the normal cargo. On that page items can be moved but not used, and there's no trash can. Only cargo and fridge items count, never a character's or a container's. Friends see only those. The items are locked in the cargo, and the player can change their order. `ShowEntireCargo`, off by default, shows friends the rest too.
+- "Only fair trades" protects a player's own save: they can't accept if the two sides differ by more than 20% (smaller side against larger), using the prices in their own game. A difference under 30 is fine too, unless one side is worth 0. Don't mention that second part to players. On by default in public rooms, off in private ones. A room can also be locked to fair trades when it's made. The lock binds everyone in it, can't change later, and shows in the public room list, which can filter by it. A new room starts with its maker's own setting. We don't try to detect items made with console commands.
+- Players put up to 40 cells of items (8x5, like a cargo tab) up for trade, on the "Select items for trading" page (a click selects) or with right-click, Trade in the normal cargo. On that page items can be moved but not used, and there's no trash can. Only cargo and fridge items count, never a character's or a container's. Friends see only those. On the trade screen the player also sees the rest of their own cargo, on more tabs, and a click there puts an item up for trade and in the offer. The items are locked in the cargo, and the player can change their order. `ShowEntireCargo`, off by default, shows friends the rest too.
 - Clicking a friend's item for trade puts it straight in their offer. From the rest of their cargo it's only a request. Any change to an offer takes back both accepts.
+- After a trade, only what both gave is left on screen, in the middle, with the other's picture and name and "Trade made with" above it, and New trade and Close trade under it. No message line there after a real trade, only for problems and tests.
+- Being on a mission shows as "On a mission" to people the player has an invite, trade or signal with.
+- A trade closes by itself when the other player quits or goes to the main menu (their game says goodbye), or after 30 seconds without hearing from them. Only a guest that said Prepared waits, because the items may have changed hands. While trades, invites or a signal are open, our game keeps running when minimised, or it would look gone to the others.
 - Taking an item out of the items for trade also takes it out of an open offer.
 - Ongoing trades say Invited, Wants to trade, Waiting for you or Waiting for them. It's our turn if they accepted, if we offer nothing, or if both offered and nobody accepted.
-- Agreed but not built: several trades open at once, even with the same items (the first to finish wins, and the item leaves the other trades). Showing if the other player is on a run. Their picture, name and top faction's icon on the trade screen.
-- Agreed for rooms ("trade signals", not built): a 4-digit trade frequency (not a password), labels from the game's item types and factions, "looking for" up to 3, everyone's first 3 items for trade, "Broadcast by" with a faction icon, a button for Steam's own friend request window. No chat, because of moderation. With fair trades only on, don't even show the option, and only show fair signals. Orbits and ship upgrades may come later.
+- Several trades can be open at once, one with each person, even with the same items. The first to finish wins, and the item leaves the other offers. `ItemClaims` makes sure two trades never swap the same item.
+- Agreed but not built: their picture, name and top faction's icon on the trade screen.
+- Trade signals: a 4-digit trade frequency (not a password), labels from the game's item types and factions, "looking for" up to 3, all of everyone's items for trade (the user found 3 too few), and clicking a person only shows them: a separate button starts the trade, and clicking items first marks what to ask for, "Broadcast by" with a faction icon, a button for Steam's own friend request window. No chat, because of moderation. With fair trades only on, don't even show the option, and only show fair signals. A friend's private invite does show, even if it isn't for fair trades only. Orbits and ship upgrades may come later.
 - MCM (Mod Configuration Menu) is optional, so players don't need it installed. We keep settings in our own file and only link to MCM if it's there.
 - Everything with the pretend friend is behind TEST mode, a setting that's off by default. `SwapWithPretendFriends` ("Trade items with fake players", also off) makes those trades really swap items and save, through the same code as a real trade, and then counts the cargo. It doesn't test Steam, the messages or the other player's side.
 - Players pick a friend in the game's own UI: a Trade button above Spacecraft on the ship view, then a list of Steam friends in the game. The F8 window is only for testing.
@@ -27,18 +31,23 @@ README.md has the roadmap and build commands. docs/game-notes.md has what we kno
 - A friends-only test item is on the Workshop: id 3863979487, titled TESTING. The public launch will be a separate new item, once real trades work. See "Publishing to the Workshop" in docs/game-notes.md.
 - The solo Steam test ran in the game on 2026-12-26. Steam lets this game connect players, its relays can be reached, and a public room can be made and found by a search. A hello to ourselves arrived and was read correctly, but Steam also reported the link failed (code 0), so no reply came back. Probably because both ends are the same player. Not proven.
 - On 2026-12-26 a hello from another player (NBK_RedSpy) arrived in Henry's game, and Henry's log says "CONNECTED: nbk_redspy answered in 751 ms". So two players can reach each other through Steam, both ways.
-- Real trading is written (0.2.0, protocol 2): invites, shared cargo, offers, requests, the swap and saving. It has passed the tests with a fake network, but has NOT been tried with a friend. Alone, the swap itself worked (see below). 0.1.1 can't talk to it, so testers need the new version.
+- Real trading is written (0.2.0, protocol 2): invites, shared cargo, offers, requests, the swap and saving. It has passed the tests with a fake network. Alone, the swap itself worked (see below), and on 2026-12-26 the first real trade worked: Henry gave nbk_redspy 5 stacks and got 1 (it's in Henry's `trades.txt`). Whether nbk_redspy's side was right too wasn't reported. 0.1.1 can't talk to it, so testers need the new version.
 - On 2026-12-26 the F8 button "Check which of my items can be traded" ran on Henry's cargo. Everything could be traded except quest items, as intended.
 - NBK_RedSpy is thanked in the README and on the Workshop pages, for testing and advice. Keep that.
 - Up to 0.2.0, the trade screen worked in the game with one pretend friend, on the real cargo with dragging. 0.3.0 replaced that with clicking pictures of items for trade.
-- An open trade survives closing the screen and going on missions, but not loading a save or quitting. Leaving the screen takes back the player's accept. Offered items are reserved on the game's own screens. The user tried this build and said it works, but didn't report on missions or loading a save separately.
+- An open trade survives closing the screen and going on missions, but not the main menu, loading a save or quitting. Leaving the screen keeps the player's accept (the user's decision): only a change or their own click takes it back. So a trade can finish while they're on another screen, but only when both are on the ship. If one is on a mission, it waits. Offered items are reserved on the game's own screens. The user tried this build and said it works, but didn't report on missions or loading a save separately.
 - On 2026-12-26 a test trade with a pretend friend really swapped 5 items for others in the game, and the cargo was counted exactly right afterwards. So removing, making and saving items works on one side.
-- The user wants no message line or hints under the friend list. What happened goes at the right of the friend's row.
+- The user wants no message line or hints under the friend list, and no instructions at the bottom of the signal screens. Only real problems and news go there. What happened goes at the right of the friend's row.
 - Inviting several people is built with four pretend friends who answer differently. The user hasn't reported on it yet.
 - 0.2.1 adds "Show all friends", because Steam hides the game of friends with private game details. Inviting such a friend hasn't been tried. We don't quietly ask all friends whether they're playing, because that would tell on people who hide it.
 - 0.3.0 went out on 2026-12-26: on GitHub as a pre-release, and on the TESTING Workshop item (the user ran the update).
 - 0.3.0 adds the hub, items for trade, right-click Trade and the locks. The user has used the hub, selecting items and a pretend trade in the game. Not tried with a second player. README and Workshop texts describe it. The README's screenshot is still an old one.
-- Next: a two-player trade with new save slots.
+- While testing 0.3.0, the user saw a trade stay open after the other player closed their game. Fixed in 0.4.0, and tested with the fake network only.
+- The user also reported many things not refreshing in 0.3.0. 0.4.0 fixes what was found in the code (stale offers and item pictures, screens frozen under a menu, a minimised game that doesn't answer). Not confirmed in the game.
+- 0.4.0 isn't released: several trades at once, and trade signals. An earlier build of it is installed, and the user has looked at the signal, maker, trade and result screens alone in TEST mode, with a real test swap that was counted exactly right. Built after that, so not seen in the game: the accept that stays when leaving the trade screen, the finished trade's picture and name, the new box titles and the ready stars. No signal has been tried between two players. It uses protocol 3, so it can't trade with 0.3.0: both players need 0.4.0.
+- Before releasing 0.4.0, update the README and Workshop texts. "What it sends" must say that people in a trade signal can see your Steam name, top faction and all your items for trade.
+- TEST mode adds two pretend signals, 0001 (any trades, hidden while FairInPublic is on) and 0002 (fair only).
+- Next: look at 0.4.0 in the game, and trade with two players again.
 
 ## Code map
 
@@ -58,21 +67,30 @@ README.md has the roadmap and build commands. docs/game-notes.md has what we kno
 - `src/SteamFriendList.cs`: which Steam friends are in the game
 - `src/SteamPictures.cs`: Steam profile pictures for the friend list
 - `src/PlayerName.cs`: makes Steam names safe to show. Tested, no game types
-- `src/TradeSession.cs`: the open trade and the pretend friend. Lives apart from the screen, so the player can play on. Must never move an item
+- `src/TradeSession.cs`: the open trades and the pretend friend. They live apart from the screen, so the player can play on. Must never move an item
 - `src/RemoteTrade.cs`: the part of TradeSession for real friends. `Swap` is the only place where items change hands
 - `src/TradeLink.cs`: keeps both games' trades the same, and makes sure both swap or neither does. Tested, no game types
 - `src/TradeWire.cs`: turns offers, requests and cargo into bytes and checks what arrives. Tested, no game types
-- `src/TradeNetwork.cs`: passes messages between Steam, the invites and the open trade
+- `src/TradeNetwork.cs`: passes messages between Steam, the invites and the open trades, and decides who may contact the player
 - `src/StackCodec.cs`: describes an item for the other game, makes a new one from a description, and checks nothing gets lost
 - `src/TradeRecords.cs`: writes every real trade to `trades.txt`, also to answer what happened to a trade
-- `src/TradeKeeper.cs`: runs the open trade every frame, and frames offered items on the game's cargo screens
+- `src/TradeKeeper.cs`: runs the open trades and the signal every frame, and frames offered items on the game's cargo screens
 - `src/ItemGuard.cs`: Harmony hooks that lock items for trade, keep their stacks from merging, stop pictures from being dragged, and add to the right-click menu
 - `src/TradeScreen.cs`: draws the trade and handles clicks. Extends the game's cargo screen class, but only shows pictures
+- `src/ReadyStar.cs`: the star beside each offer. Filled when that player accepted, an outline when not
 - `src/TradeOffer.cs`: which stacks a player offers and how many, following changes in the cargo. Tested, no game types
 - `src/TradeScreenBuilder.cs`: builds our screens, panels, buttons and text from copies of the game's cargo screen
 - `src/FairTrade.cs`: is a trade about even in value? Tested, no game types
-- `src/RoomRules.cs`: who can join a trade room and how many fit. Rooms aren't built yet. Tested, no game types
-- `src/TradeRoom.cs`: a room's fixed rules, for the room list and its trades. Rooms aren't built yet. Tested, no game types
+- `src/ItemClaims.cs`: lets only one open trade swap an item. Tested, no game types
+- `src/Signals.cs`: the trade signal the player is in, signals they're invited to, searching, and the pretend ones
+- `src/SignalInfo.cs`: a signal's frequency, rules and labels as texts on the lobby, and checks them. Also typing a frequency and picking labels. Tested, no game types
+- `src/SignalNames.cs`: names of labels, and faction icons, from the game
+- `src/SignalListScreen.cs`, `src/SignalMakerScreen.cs`, `src/SignalScreen.cs`: find a signal, start one, and the one the player is in
+- `src/FrequencyField.cs`: the four digit boxes to type a frequency
+- `src/SteamLobbies.cs`: the only file that uses Steam lobbies for signals
+- `src/StrangerLimits.cs`: message and invite limits for people who aren't friends, and who is ignored. Tested, no game types
+- `src/RoomRules.cs`: who can join a trade signal and how many fit. Tested, no game types
+- `src/TradeRoom.cs`: a room's fixed rules, for the list of signals and its trades. Tested, no game types
 - `src/TradeDeal.cs`: who accepted which offers. Tested, no game types
 - `src/Settings.cs`: our settings file, `Quasimorph_ModConfigs/QuasiTrade/config.json`
 - `src/ModConfigMenuLink.cs`: adds the settings to MCM if it's installed, without referencing it
@@ -80,12 +98,12 @@ README.md has the roadmap and build commands. docs/game-notes.md has what we kno
 - `src/SlotMarkers.cs`: yellow frames and the game's hand icon on requested items, green frames and its arrow icon on offered ones
 - `src/CargoCopy.cs`: makes pictures of offered items and the pretend friend's cargo. Only ever places new copies
 - `src/SteamCheck.cs`: the "Test Steam on my own" button in the F8 window. Checks Steam's network, a message to ourselves, and making and finding a public room
-- `src/SteamTransport.cs`: the only file that sends or receives through Steam
+- `src/SteamTransport.cs`: the only file that sends or receives messages through Steam
 - `src/HelloSession.cs`: who said what to whom, timeouts, replies
 - `src/Message.cs`: the byte format, with a tag and protocol number
 - `src/IPeerTransport.cs`: lets the tests replace Steam with a fake network
 
-Keep `HelloSession`, `Message`, `InviteList`, `TradeDeal`, `TradeLink`, `TradeWire`, `TradeOffer`, `TradeRequests`, `TradeSelection`, `TradeTurn`, `RoomRules`, `TradeRoom`, `FairTrade`, `PlayerName` and future trade logic free of Unity, Steam and game types, so the tests can run without the game.
+Keep `HelloSession`, `Message`, `InviteList`, `TradeDeal`, `TradeLink`, `TradeWire`, `TradeOffer`, `TradeRequests`, `TradeSelection`, `TradeTurn`, `RoomRules`, `TradeRoom`, `FairTrade`, `PlayerName`, `ItemClaims`, `SignalInfo`, `StrangerLimits` and future trade logic free of Unity, Steam and game types, so the tests can run without the game.
 
 ## Rules
 

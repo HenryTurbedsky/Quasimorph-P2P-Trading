@@ -8,9 +8,9 @@ namespace QuasiTrade
     {
         /// <summary>The other player is in the trade now, maybe again. Show them our cargo and requests.</summary>
         void TheyJoined();
-        /// <summary>They closed the trade with nothing in it. They can come back.</summary>
-        void TheyLeft();
         void TheyEnded();
+        /// <summary>Their game closed or the connection is gone. Nothing was swapped, and nothing will be.</summary>
+        void TheyVanished();
         void TheyOffered(List<OfferedStack> offer);
         /// <summary>They accepted, or took it back.</summary>
         void TheirAcceptChanged();
@@ -18,6 +18,8 @@ namespace QuasiTrade
         void TheyShowed(int tab, int tabs, List<StackInfo> stacks);
         void TheyHidCargo();
 
+        /// <summary>False while either player is on a mission. Then the accepts stay, and the swap waits.</summary>
+        bool CanStartSwap { get; }
         /// <summary>False for a moment while the player is dragging an item.</summary>
         bool CanMoveItems { get; }
         /// <summary>Checks both offers and makes what we'll receive, without moving anything. Null, or what's wrong.</summary>
@@ -49,7 +51,9 @@ namespace QuasiTrade
         public const double PrepareSeconds = 20;
         public const double AskAgainSeconds = 3;
         public const double PingSeconds = 5;
-        public const double QuietSeconds = 30;
+        public const double QuietSeconds = 12; // two pings missed
+        public const double GoneSeconds = 30;
+        private const double StallSeconds = 2;
 
         private enum Phase
         {
@@ -67,7 +71,8 @@ namespace QuasiTrade
         private readonly bool _host;
         private Phase _phase;
         private int _attempt;
-        private double _phaseSince, _askAt, _pingAt, _lastHeard, _resyncAt = double.MaxValue;
+        private double _phaseSince, _askAt, _pingAt, _lastHeard, _resyncAt = double.MaxValue, _lastTick, _lastFailure = double.MinValue;
+        private int _failures; // in a row, while they haven't joined
 
         public readonly TradeDeal Deal = new TradeDeal();
 
@@ -77,6 +82,9 @@ namespace QuasiTrade
 
         public bool Joined { get { return TheirNumber != 0; } }
         public bool Quiet { get { return Joined && _clock() - _lastHeard > QuietSeconds; } }
+
+        /// <summary>Only the host knows if the items changed hands, so the trade can't close until it tells us.</summary>
+        public bool InDoubt { get { return _phase == Phase.InDoubt || _phase == Phase.HostSwapped; } }
 
         /// <summary>The other game may have swapped already, and we can't reach it to ask.</summary>
         public bool StuckInDoubt { get { return _phase == Phase.InDoubt && _clock() - _phaseSince > 60; } }
@@ -106,12 +114,6 @@ namespace QuasiTrade
         public void Open()
         {
             SendOpen(true);
-        }
-
-        /// <summary>Closed with nothing in it.</summary>
-        public void Leave()
-        {
-            _send(MessageType.Left, TheirNumber, null);
         }
 
         public void End()
@@ -156,30 +158,65 @@ namespace QuasiTrade
         /// <summary>Steam lost the connection, and maybe messages with it. Soon, try to catch up.</summary>
         public void Broken()
         {
-            if (_resyncAt == double.MaxValue) _resyncAt = _clock() + AskAgainSeconds;
+            double now = _clock();
+            if (_resyncAt == double.MaxValue) _resyncAt = now + AskAgainSeconds;
+            if (now - _lastFailure < PingSeconds) return; // still the same failure
+            _failures = now - _lastFailure > 4 * GoneSeconds ? 1 : _failures + 1;
+            _lastFailure = now;
+        }
+
+        /// <summary>
+        /// Until they join there are no answers to miss, so then it's Steam that says it can't reach
+        /// them. Once can be bad luck.
+        /// </summary>
+        private bool Gone
+        {
+            get { return !InDoubt && (Joined ? _clock() - _lastHeard > GoneSeconds : _failures >= 2); }
+        }
+
+        /// <summary>
+        /// Our side of the trade is closing. If a swap was starting, this stops it, unless only the
+        /// host can.
+        /// </summary>
+        public void Abandon()
+        {
+            if (!Deal.Locked || InDoubt) return;
+            SendAttempt(_host ? MessageType.Abort : MessageType.Refuse);
+            _phase = Phase.None;
+            Deal.CallOff();
         }
 
         /// <summary>Call every frame.</summary>
         public void Tick()
         {
             double now = _clock();
+            // While our own game stood still we couldn't hear them, so that doesn't count as silence.
+            double stalled = now - _lastTick;
+            _lastTick = now;
+            if (stalled > StallSeconds) _lastHeard = Math.Min(now, _lastHeard + stalled);
             if (Deal.Done) return;
+            if (Gone)
+            {
+                Abandon();
+                _side.TheyVanished();
+                return;
+            }
             if (now >= _resyncAt)
             {
                 _resyncAt = double.MaxValue;
                 SendOpen(true);
             }
-            if (!Joined) return;
             if (now >= _pingAt)
             {
                 _pingAt = now + PingSeconds;
-                _send(MessageType.Ping, TheirNumber, null);
+                _send(MessageType.Ping, TheirNumber, null); // also before they join, so Steam notices if they're gone
             }
+            if (!Joined) return;
 
             switch (_phase)
             {
                 case Phase.None:
-                    if (_host && Deal.Agreed && _side.CanMoveItems) StartSwap();
+                    if (_host && Deal.Agreed && _side.CanStartSwap && _side.CanMoveItems) StartSwap();
                     break;
                 case Phase.WaitingForGuest:
                     if (now - _phaseSince > PrepareSeconds) CallOff("The other game didn't answer in time.");
@@ -222,14 +259,6 @@ namespace QuasiTrade
             int first = 0, second = 0;
             switch (message.Type)
             {
-                case MessageType.Left:
-                    if (Deal.Done || _phase == Phase.InDoubt || _phase == Phase.HostSwapped) return;
-                    if (Deal.Locked) Unlock("They left.");
-                    TheirNumber = 0;
-                    Deal.ForgetTheirs();
-                    _side.TheyLeft();
-                    break;
-
                 case MessageType.Ended:
                     if (_phase == Phase.InDoubt || _phase == Phase.HostSwapped) return;
                     if (Deal.Locked) Unlock("They ended the trade.");
@@ -325,6 +354,7 @@ namespace QuasiTrade
             {
                 if (Deal.Locked) Unlock("They started over.");
                 TheirNumber = number;
+                _failures = 0;
                 _attempt = 0;
                 Deal.ForgetTheirs();
             }

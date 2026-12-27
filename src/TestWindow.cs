@@ -19,6 +19,7 @@ namespace QuasiTrade
         private SteamTransport _transport;
         private HelloSession _session;
         private SteamCheck _check;
+        private SteamLobbies _lobbies;
         private Rect _rect = new Rect(40, 40, 460, 420);
         private Vector2 _scroll;
         private bool _open;
@@ -62,10 +63,13 @@ namespace QuasiTrade
         {
             try
             {
-                _transport = new SteamTransport();
+                _transport = new SteamTransport(TradeNetwork.MayConnect, TradeNetwork.MayDeliver);
                 _session = new HelloSession(_transport, Application.version,
-                    () => Time.realtimeSinceStartup, NameOf, Report);
+                    () => Time.realtimeSinceStartup, NameOf, Report,
+                    peer => peer == TradeNetwork.Me || SteamFriendList.IsFriend(peer));
                 TradeNetwork.Start(_transport, SteamUser.GetSteamID().m_SteamID);
+                _lobbies = new SteamLobbies();
+                Signals.Connect(_lobbies);
                 _check = new SteamCheck(_session, () => Time.realtimeSinceStartup, Report);
                 Report("Ready. Signed in to Steam as " + SteamFriends.GetPersonaName() + ".");
             }
@@ -164,6 +168,8 @@ namespace QuasiTrade
         private void OnDestroy()
         {
             if (_check != null) _check.Dispose();
+            Signals.Leave();
+            if (_lobbies != null) _lobbies.Dispose();
             if (_transport != null) _transport.Dispose();
         }
     }

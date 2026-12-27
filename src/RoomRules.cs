@@ -17,7 +17,7 @@ namespace QuasiTrade
     }
 
     /// <summary>
-    /// Who can join a trade room, and how many fit. The rooms themselves aren't built yet.
+    /// Who can join a trade room, and how many fit. Players see rooms as trade signals.
     /// Knows nothing about Steam or the game, so the tests can run without them.
     /// </summary>
     public static class RoomRules
@@ -25,12 +25,6 @@ namespace QuasiTrade
         // Steam allows 250, but a room needs a list people can read.
         public const int PrivatePlaces = 8;
         public const int PublicPlaces = 16;
-
-        /// <summary>A new room is private unless the player asks for a public one and has them turned on.</summary>
-        public static RoomAccess AccessFor(bool wantsPublic, bool publicRoomsOn)
-        {
-            return wantsPublic && publicRoomsOn ? RoomAccess.Public : RoomAccess.Private;
-        }
 
         public static int PlacesIn(RoomAccess access)
         {

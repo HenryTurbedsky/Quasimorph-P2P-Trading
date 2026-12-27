@@ -20,18 +20,20 @@ namespace QuasiTrade
         private readonly Func<double> _clock;
         private readonly Func<ulong, string> _nameOf;
         private readonly Action<string> _report;
+        private readonly Func<ulong, bool> _mayTalk;
         private readonly string _gameVersion;
         private readonly Dictionary<ulong, Pending> _pending = new Dictionary<ulong, Pending>();
         private ulong _nextId;
 
         public HelloSession(IPeerTransport transport, string gameVersion, Func<double> clock,
-            Func<ulong, string> nameOf, Action<string> report)
+            Func<ulong, string> nameOf, Action<string> report, Func<ulong, bool> mayTalk = null)
         {
             _transport = transport;
             _gameVersion = gameVersion ?? "";
             _clock = clock;
             _nameOf = nameOf;
             _report = report;
+            _mayTalk = mayTalk ?? (peer => true);
             _nextId = (ulong)DateTime.UtcNow.Ticks;
             _transport.Received += OnReceived;
             _transport.Failed += OnFailed;
@@ -76,6 +78,7 @@ namespace QuasiTrade
 
         private void OnReceived(ulong peer, byte[] data)
         {
+            if (!_mayTalk(peer)) return;
             Message message;
             if (!Message.TryParse(data, out message))
             {

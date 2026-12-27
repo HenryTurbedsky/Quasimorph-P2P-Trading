@@ -16,7 +16,6 @@ namespace QuasiTrade
 
         // An open trade. See TradeLink. The id says which trade, as the receiver numbers it.
         Open = 20,
-        Left = 21,        // closed the trade, but can come back
         Ended = 22,       // no more trading until the next invite
         Ping = 23,
         Offer = 24,
@@ -25,6 +24,7 @@ namespace QuasiTrade
         Asked = 27,
         CargoTab = 28,
         CargoHidden = 29,
+        Status = 30,      // on a mission or not. Not about one trade, so it has no id
 
         // The swap itself.
         Prepare = 40,
@@ -41,7 +41,7 @@ namespace QuasiTrade
     /// </summary>
     public sealed class Message
     {
-        public const ushort CurrentProtocol = 2;
+        public const ushort CurrentProtocol = 3;
         public const int MaxBytes = 64 * 1024;
         private const uint Tag = 0x31505451; // "QTP1"
         private const int MaxVersionLength = 32;

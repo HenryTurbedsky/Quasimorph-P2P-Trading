@@ -55,6 +55,8 @@ namespace QuasiTrade
         public const int MaxTabs = 16;
         public const int MaxStacksPerTab = 500;
         public const int MaxBody = Message.MaxBytes - 128; // leaves room for the start of the message
+        public const int MaxShown = 40; // stacks each person shows in a trade signal: all their items for trade
+        private const int MaxShownText = 8000; // Steam allows 8192
         private const int MaxText = 80;
         private const int MaxCount = 30000;
         private const int MaxNumber = 1000000000;
@@ -112,6 +114,53 @@ namespace QuasiTrade
                 offer.Add(new OfferedStack { Stack = stack, Offered = InRange(reader.ReadInt32(), 1, stack.Count) });
             }
             return offer;
+        }
+
+        // ---- Items shown in a trade signal ----
+
+        /// <summary>Stacks as plain text, because Steam lobbies only hold text. Leaves out what doesn't fit.</summary>
+        public static string ShownToText(IReadOnlyList<StackInfo> stacks)
+        {
+            if (stacks.Count == 0) return "";
+            const int maxBytes = MaxShownText / 4 * 3 - 1; // base64 makes 4 letters of 3 bytes
+            var parts = new List<byte[]>();
+            int size = 0;
+            foreach (StackInfo stack in stacks)
+            {
+                byte[] part = Write(writer => WriteStack(writer, stack));
+                if (parts.Count == MaxShown) break;
+                if (size + part.Length > maxBytes || stack.Sockets.Count > MaxParts || stack.Grenades.Count > MaxParts) continue;
+                size += part.Length;
+                parts.Add(part);
+            }
+            return Convert.ToBase64String(Write(writer =>
+            {
+                writer.Write((byte)parts.Count);
+                foreach (byte[] part in parts) writer.Write(part);
+            }));
+        }
+
+        /// <summary>None if the text isn't exactly right.</summary>
+        public static List<StackInfo> ShownFromText(string text)
+        {
+            var none = new List<StackInfo>();
+            if (string.IsNullOrEmpty(text) || text.Length > MaxShownText) return none;
+            byte[] bytes;
+            try
+            {
+                bytes = Convert.FromBase64String(text);
+            }
+            catch (FormatException)
+            {
+                return none;
+            }
+            var stacks = new List<StackInfo>();
+            bool good = TryRead(bytes, reader =>
+            {
+                int count = InRange(reader.ReadByte(), 0, MaxShown);
+                for (int k = 0; k < count; k++) stacks.Add(ReadStack(reader));
+            });
+            return good ? stacks : none;
         }
 
         // ---- Requests ----

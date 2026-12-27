@@ -7,8 +7,9 @@ using Item = MGSC.BasePickupItem;
 namespace QuasiTrade
 {
     /// <summary>
-    /// The trade that's open now, with a friend or a pretend friend. It lives apart from the trade
-    /// screen, so the player can close the screen, play on and come back. It isn't saved: it ends
+    /// An open trade with another player or a pretend friend. Several can be open at once, one with each
+    /// person, even with the same items: the first to finish gets them. Trades live apart from the trade
+    /// screen, so the player can close the screen, play on and come back. They aren't saved: they end
     /// when the game closes or loads another save, and offered items never leave the cargo before the swap.
     /// Nothing in this file may move an item. Only RemoteTrade.Swap does, after both games agreed.
     /// </summary>
@@ -18,10 +19,33 @@ namespace QuasiTrade
         public const string NoItems = "You have no items for trade. Go to All trades, then Select items for trading.";
         private const float PretendActsAfterSeconds = 20;
 
-        public static TradeSession Current { get; private set; }
+        private static readonly List<TradeSession> _open = new List<TradeSession>();
+        private static readonly ItemClaims<Item> _claims = new ItemClaims<Item>();
+
+        /// <summary>A copy, so trades can end while going through it.</summary>
+        public static List<TradeSession> All { get { return new List<TradeSession>(_open); } }
+
+        public static bool Any { get { return _open.Count > 0; } }
+
+        public static bool AnyNews { get { return _open.Exists(trade => trade.HasNews); } }
+
+        /// <summary>Goes up when any trade changes, starts or ends.</summary>
+        public static int AnyVersion { get; private set; }
+
+        /// <summary>The one on the trade screen, or null.</summary>
+        public static TradeSession Viewed { get { return _open.Find(trade => trade.Viewing); } }
+
+        /// <summary>The open trade with this person, or null.</summary>
+        public static TradeSession With(ulong friend)
+        {
+            return _open.Find(trade => trade.FriendId == friend);
+        }
+
+        public bool IsOpen { get { return _open.Contains(this); } }
 
         public readonly ulong FriendId;
-        public readonly string FriendName;
+        /// <summary>Not kept, because Steam may only learn a stranger's name later.</summary>
+        public string FriendName { get { return Invites.NameOf(FriendId); } }
 
         public readonly MagnumCargo MyCargo; // the real one
         public readonly MagnumCargo FriendCargo; // pictures of what they showed us, or made up
@@ -31,14 +55,24 @@ namespace QuasiTrade
         public readonly TradeRequests<Item> TheyAsked = new TradeRequests<Item>();
         public readonly TradeDeal Deal;
 
-        private readonly TradeRoom _room = new TradeRoom(RoomAccess.Private, false); // a trade between friends counts as one
+        private readonly TradeRoom _room; // whose rules count
+        private readonly bool _isFriend; // or a stranger from a trade signal
         private readonly Dictionary<Item, int> _conditions = new Dictionary<Item, int>();
         private float _pretendActsAt;
         private bool _showsAll; // they can see our whole cargo, not just the items for trade
         private int _nextFriendItem;
+        private int _version, _noticed;
 
         /// <summary>Goes up with every change, so the screen knows when to redraw.</summary>
-        public int Version { get; private set; }
+        public int Version
+        {
+            get { return _version; }
+            private set
+            {
+                _version = value;
+                AnyVersion++;
+            }
+        }
         public string Message { get; private set; }
 
         /// <summary>Something happened that the player hasn't seen, because the screen was closed.</summary>
@@ -50,10 +84,11 @@ namespace QuasiTrade
         private TradeSession(MagnumCargo cargo, ulong friend)
         {
             FriendId = friend;
-            FriendName = Invites.NameOf(friend);
             MyCargo = cargo;
+            _room = Invites.RoomOf(friend);
+            _isFriend = PretendFriends.Has(friend) || SteamFriendList.IsFriend(friend);
             TheyAsked.Share(true); // they can always pick from our items for trade
-            _showsAll = Settings.ShowEntireCargo;
+            _showsAll = ShouldShowAll;
             if (!PretendFriends.Has(friend))
             {
                 FriendCargo = new MagnumCargo();
@@ -69,18 +104,39 @@ namespace QuasiTrade
             Say(TradeItems.All.Count == 0 ? NoItems
                 : SwapsWithPretend ? "Test trade with " + FriendName + ". Items really change hands, and your game is saved."
                 : "Practice trade with " + FriendName + ". Click items to offer them.");
+            PickWanted();
         }
 
         public static TradeSession Start(MagnumCargo cargo, ulong friend)
         {
-            return Current = new TradeSession(cargo, friend);
+            TradeSession before = With(friend); // the one we just finished
+            if (before != null) before.Close();
+            var trade = new TradeSession(cargo, friend);
+            _open.Add(trade);
+            AnyVersion++;
+            return trade;
         }
 
-        public static void End()
+        public void End()
         {
-            TradeSession trade = Current;
-            Current = null;
-            if (trade != null && trade.Link != null) TradeNetwork.SendEnded(trade.FriendId, trade.Link.TheirNumber);
+            if (!IsOpen) return;
+            Close();
+            if (Link == null) return;
+            Link.Abandon();
+            TradeNetwork.SendEnded(FriendId, Link.TheirNumber);
+        }
+
+        public static void EndAll()
+        {
+            foreach (TradeSession trade in All) trade.End();
+        }
+
+        /// <summary>The screen notices and closes.</summary>
+        private void Close()
+        {
+            _claims.Release(this);
+            _open.Remove(this);
+            AnyVersion++;
         }
 
         /// <summary>
@@ -95,13 +151,19 @@ namespace QuasiTrade
             return Deal.Locked || Deal.Done;
         }
 
-        /// <summary>True if this item is promised to a friend, so nothing else should use it.</summary>
+        /// <summary>True if this item is in an open offer, so nothing else should use it.</summary>
         public static bool IsReserved(Item item)
         {
-            return item != null && Current != null && !Current.Deal.Done && Current.MyOffer.CountOf(item) > 0;
+            return item != null && _open.Exists(trade => !trade.Deal.Done && trade.MyOffer.CountOf(item) > 0);
         }
 
-        /// <summary>The trade screen opened. Closing it takes back our accept, so a trade never finishes unseen.</summary>
+        /// <summary>True while a trade with this item is being finished. Then it can't be moved or taken out of trade.</summary>
+        public static bool IsSwapping(Item item)
+        {
+            return item != null && _open.Exists(trade => trade.Deal.Locked && trade.MyOffer.CountOf(item) > 0);
+        }
+
+        /// <summary>The trade screen opened or closed. Our accept stays either way: it's for exactly these offers, and any change takes it back.</summary>
         public void SetViewing(bool viewing)
         {
             Viewing = viewing;
@@ -110,32 +172,38 @@ namespace QuasiTrade
                 HasNews = false;
                 return;
             }
-            if (Deal.Locked) return; // too late to take anything back
+            if (Deal.Locked) return;
             bool nothingYet = MyOffer.Empty && TheirOffer.Empty && IAsked.Count == 0 && TheyAsked.Count == 0;
-            // With nothing on the table there's no trade to keep, but the friend stays ready.
-            if (Current == this && Deal.Done)
+            if (IsOpen && Deal.Done)
             {
                 End();
                 Invites.Forget(FriendId);
             }
-            else if (Current == this && nothingYet)
-            {
-                Current = null;
-                if (Link != null) Link.Leave();
-            }
-            if (Link != null ? Link.TakeBack() : Deal.TakeBackMine()) Say("You left, so your accept was taken back. Your offer stayed.");
+            // With real friends it stays open, so they can keep looking at our items for trade.
+            else if (IsOpen && nothingYet && Link == null) Close();
             _pretendActsAt = Time.unscaledTime + PretendActsAfterSeconds;
         }
 
         /// <summary>Call every frame, whether or not the trade screen is open.</summary>
         public void Tick()
         {
+            Follow();
+            // Most changes raise Version themselves. This catches the rest, like a swap that starts.
+            int now = HashCode.Combine(Deal.IAccepted, Deal.TheyAccepted, Deal.Locked, Deal.Done, Deal.MyRevision, Deal.TheirRevision,
+                Link != null && Link.Joined, HashCode.Combine(IAsked.Count, TheyAsked.Count));
+            if (now == _noticed) return;
+            _noticed = now;
+            Version++;
+        }
+
+        private void Follow()
+        {
             if (Deal.Done) return;
             if (Link != null) TickRemote();
-            if (Deal.Done || Deal.Locked || Current != this) return;
+            if (Deal.Done || Deal.Locked || !IsOpen) return;
             FollowSharingSetting();
             FollowCargoChanges();
-            if (Link != null || Viewing || Deal.TheyAccepted || Time.unscaledTime < _pretendActsAt) return;
+            if (Link != null || Viewing || Deal.TheyAccepted || !TradeKeeper.OnShip || Time.unscaledTime < _pretendActsAt) return;
             _pretendActsAt = Time.unscaledTime + PretendActsAfterSeconds;
             if (TheirOffer.Empty || IAsked.Count > 0) FriendChanges();
             else FriendAccepts();
@@ -176,6 +244,18 @@ namespace QuasiTrade
             MyOfferChanged(NameOf(item) + " is no longer for trade, so it's out of your offer.");
         }
 
+        /// <summary>Another trade finished first and took these. That one must not be held up, so this follows.</summary>
+        private void WentTo(string friend, List<Item> items)
+        {
+            if (Deal.Done || Deal.Locked) return; // while locked, PrepareSwap notices
+            items = items.FindAll(item => MyOffer.CountOf(item) > 0);
+            if (items.Count == 0) return;
+            foreach (Item item in items) MyOffer.TakeBack(item, MyOffer.CountOf(item));
+            string text = NameOf(items[0]) + (items.Count > 1 ? " and more" : "") + " went to " + friend + ", so your offer to " + FriendName + " changed.";
+            MyOfferChanged(text);
+            Tell(text);
+        }
+
         /// <summary>
         /// The friend picked these from our items for trade. That puts them in our offer right away,
         /// because we said they're for trade. Like any change it takes back both accepts.
@@ -207,6 +287,21 @@ namespace QuasiTrade
             if (Link == null && IAsked.Contains(item)) FriendChanges();
         }
 
+        /// <summary>The items the player marked in a trade signal, as far as they still have them for trade.</summary>
+        public void PickWanted()
+        {
+            if (!IAsked.Shared || CantChange()) return; // later, when their items are here
+            List<StackInfo> wanted = Invites.TakeWanted(FriendId);
+            if (wanted == null) return;
+            foreach (StackInfo stack in wanted)
+            {
+                List<Item> same = FriendCargo.ShipCargo[0].Items.FindAll(
+                    item => item.Id == stack.Id && TheirOffer.CountOf(item) == 0 && !IAsked.Contains(item));
+                Item pick = same.Find(item => item.StackCount == stack.Count) ?? same.Find(item => true);
+                if (pick != null) AskOrTakeBack(pick);
+            }
+        }
+
         public void AcceptOrTakeBack()
         {
             if (CantChange()) return;
@@ -220,11 +315,14 @@ namespace QuasiTrade
             FinishIfDone();
         }
 
+        /// <summary>Never to strangers, whatever the setting.</summary>
+        private bool ShouldShowAll { get { return _isFriend && Settings.ShowEntireCargo; } }
+
         /// <summary>The setting can change while a trade is open.</summary>
         private void FollowSharingSetting()
         {
-            if (_showsAll == Settings.ShowEntireCargo) return;
-            _showsAll = Settings.ShowEntireCargo;
+            if (_showsAll == ShouldShowAll) return;
+            _showsAll = ShouldShowAll;
             foreach (Item item in new List<Item>(TheyAsked.Items))
                 if (!_showsAll) TheyAsked.Remove(item);
             Say(FriendName + (_showsAll ? " can now see your entire cargo." : " can now only see your items for trade."));
@@ -288,7 +386,7 @@ namespace QuasiTrade
         }
 
         /// <summary>Changes when an item is damaged, repaired, loaded, unloaded or partly used, and each day it gets older.</summary>
-        private static int ConditionOf(Item item)
+        public static int ConditionOf(Item item)
         {
             var wear = item.Comp<BreakableItemComponent>();
             var weapon = item.Comp<WeaponComponent>();
@@ -351,6 +449,12 @@ namespace QuasiTrade
         }
 
         // ---- The pretend friend ----
+
+        /// <summary>What a pretend friend would have for trade, for the pretend trade signals.</summary>
+        public static List<Item> PretendItems(MagnumCargo cargo)
+        {
+            return CargoCopy.PretendFriend(cargo, Tradable(cargo)).ShipCargo[0].Items;
+        }
 
         public void FriendAccepts()
         {

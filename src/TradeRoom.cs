@@ -2,7 +2,7 @@ namespace QuasiTrade
 {
     /// <summary>
     /// What a room is like, as shown in the list of public rooms. Its rules are fixed when it's
-    /// made, so they can't change on people who joined because of them. Rooms aren't built yet.
+    /// made, so they can't change on people who joined because of them. Players see rooms as trade signals.
     /// </summary>
     public sealed class TradeRoom
     {

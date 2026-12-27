@@ -46,6 +46,17 @@ To look for yourself, decompile `Quasimorph_Data\Managed\Assembly-CSharp.dll` wi
 - `SaveManager.SaveGame()` writes the normal save for the current slot.
 - `SpaceStarted` and `SpaceFinished` hooks run on entering and leaving the ship.
 
+## Missions, cargo and saves
+
+Read in the code of 1.1.625 on 2026-12-26, not tried in the game.
+
+- The cargo stays loaded during missions. `SaveGame()` writes it (`slot_N_session.dat`) in a mission too, together with the current floor.
+- Each floor starts with a normal save and an autosave. Only dying loads the autosave: with `DeathPenalty.RestartStage`, after a save point in the mission, or if the mission says so. Then the cargo goes back to how it was when the autosave was made. So items must not change hands during a mission, or that would undo one side.
+- Back on the ship, `MissionSystem.ProcessFinishedDungeonData` runs, then the game saves. This happens after winning, dying, giving up or leaving a station, but not after a floor restart or permanent death (the save is deleted). If the mission's file is missing, the ship loads without it (`fallbackFromDungeon`).
+- Time, expiry and production only run on the ship. Coming back adds the mission's hours at once.
+- Some shuttles let the player open the ship cargo during a mission (`EShuttleInteractionInventoryType.ShipCargo`). `ItemGuard` doesn't hook "take all" (`InventoryScreen.TakeAllFromItemStorage`) or shift-click there.
+- `StoryTriggers.PassedTriggers` is a saved list of free texts, so a mark there goes back together with the cargo. The game searches it for parts of texts, such as `endgame_` and `quest_ancom_data_`, so a mark must not contain those.
+
 ## How real items are traded
 
 - **Descriptions, not items.** The game's loader creates whatever type the JSON names, so we never load data from another player. `StackCodec` sends the id, count, condition, ammo, uses and so on, and the receiver's `ItemFactory.CreateForInventory` makes a new item. Everything is limited to what that game allows, so stats can't be sent.
@@ -57,6 +68,18 @@ To look for yourself, decompile `Quasimorph_Data\Managed\Assembly-CSharp.dll` wi
 - **Used items.** `UsableItemComponent.CurrentUsageValue` is for the whole stack. After taking some of a stack, call `FixValuesAfterReStack`.
 - **Achievements.** `AddCargo` only unlocks one, for `quest_golden_skull`.
 - **The swap** is in `TradeLink`: either both games swap or neither, even if messages get lost. What's left: a game closing within that moment, cheats, and reloading an older save.
+
+## Quitting
+
+- `SteamWrapper` has its own `OnApplicationQuit`, so Steam may be gone by the time ours runs. We say goodbye in `Application.wantsToQuit`, which comes earlier.
+
+## Trade signals and Steam lobbies
+
+- A public lobby can be found by anyone. A private one can only be joined with an invite, which Steam delivers itself (`LobbyInvite_t` if the friend is in the game).
+- `GetLobbyOwner` and the list of people only work from inside. In search results, who broadcasts a signal is what its maker claims, so it can be faked. Inside, we use what Steam says.
+- Only the owner can set the lobby's texts. Each person sets their own: `items` (all their items for trade, up to 8000 letters, in our byte format as base64) and `faction`. Anyone can put anything there, so everything is checked when read.
+- A search returns at most 50 lobbies and leaves out full ones. If the owner leaves, Steam picks another.
+- Item type names are in the game's texts as `item.class.<ItemClass>`, factions as `faction.<id>.name`. Icons: `FactionRecord.Descriptor.SmallIcon`. Reputation: `Faction.PlayerReputation`.
 
 ## Useful links
 

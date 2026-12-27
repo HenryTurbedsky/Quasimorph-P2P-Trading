@@ -143,8 +143,21 @@ namespace QuasiTrade
         public void MakePlainWindow(float x, float top, float height)
         {
             RemoveCargoControls(_firstPanel.Window, _firstPanel.Title.transform);
-            Object.DestroyImmediate(_firstPanel.Grid.gameObject);
-            Place(_firstPanel.Window, x, top, _firstPanel.Window.sizeDelta.x, height);
+            MakePlain(_firstPanel, x, top, height);
+        }
+
+        /// <summary>A second empty window. Call this before MakePlainWindow. Returns its title.</summary>
+        public TextMeshProUGUI AddPlainWindow(float x, float top, float height)
+        {
+            ItemPanel panel = CopyPanel();
+            MakePlain(panel, x, top, height);
+            return panel.Title;
+        }
+
+        private static void MakePlain(ItemPanel panel, float x, float top, float height)
+        {
+            Object.DestroyImmediate(panel.Grid.gameObject);
+            Place(panel.Window, x, top, panel.Window.sizeDelta.x, height);
         }
 
         private static void RemoveCargoControls(Transform window, Transform title)
@@ -219,6 +232,35 @@ namespace QuasiTrade
             return copy.GetComponent<TextMeshProUGUI>();
         }
 
+        /// <summary>Several lines of small text, from the top left.</summary>
+        public TextMeshProUGUI AddParagraph(float x, float top, float width, float height)
+        {
+            TextMeshProUGUI text = AddText(x, top, width, height);
+            text.raycastTarget = false;
+            text.enableAutoSizing = false;
+            text.fontSize = _buttonTemplate.GetComponent<CommonButton>().CaptionLabel.Text.fontSize;
+            text.alignment = TextAlignmentOptions.TopLeft;
+            text.textWrappingMode = TextWrappingModes.Normal;
+            text.overflowMode = TextOverflowModes.Ellipsis;
+            return text;
+        }
+
+        /// <summary>A place for a small icon, such as a faction's. See SetIcon.</summary>
+        public Image AddSmallIcon(float x, float top, float size)
+        {
+            Image icon = AddIcon();
+            icon.name = "Icon";
+            icon.preserveAspect = true;
+            Place(icon.rectTransform, x, top, size, size);
+            return icon;
+        }
+
+        public static void SetIcon(Image icon, Sprite sprite)
+        {
+            icon.sprite = sprite;
+            icon.gameObject.SetActive(sprite != null);
+        }
+
         /// <summary>A second text on a button, at its right edge. Goes where the button goes. See SetRightText.</summary>
         public TextMeshProUGUI AddRightText(CommonButton button)
         {
@@ -239,7 +281,20 @@ namespace QuasiTrade
             caption.overflowMode = TextOverflowModes.Ellipsis;
             caption.textWrappingMode = TextWrappingModes.NoWrap;
             text.textWrappingMode = TextWrappingModes.NoWrap;
+            text.gameObject.AddComponent<SameColor>().As = caption;
             return text;
+        }
+
+        /// <summary>The game recolors a button's caption under the mouse. This keeps the right text readable too.</summary>
+        private sealed class SameColor : MonoBehaviour
+        {
+            public TextMeshProUGUI As;
+
+            private void LateUpdate()
+            {
+                var text = GetComponent<TextMeshProUGUI>();
+                if (As != null && text.color != As.color) text.color = As.color;
+            }
         }
 
         /// <summary>Sets the right text, and cuts off a long caption before it runs into it.</summary>

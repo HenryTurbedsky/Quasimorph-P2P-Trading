@@ -10,7 +10,7 @@ namespace QuasiTrade
     /// <summary>
     /// Stops the player from picking up or using items that are for trade, on every screen of the
     /// game. Uses Harmony, which comes with the game, to check first in the few places all of those
-    /// actions go through. On the hub and the trade screen nothing can be picked up at all, because they only
+    /// actions go through. On the hub, the trade screen and in a trade signal nothing can be picked up at all, because they only
     /// show pictures of items, and a picture in the cargo would be a free copy.
     /// On the page to select items (SelectScreen), items can be moved around the cargo but not used,
     /// and a click selects instead of picking up.
@@ -119,7 +119,7 @@ namespace QuasiTrade
 
         private static bool Selecting { get { return UI.IsShowing<SelectScreen>(); } }
 
-        private static bool OnPictures { get { return UI.IsShowing<TradeScreen>() || UI.IsShowing<HubScreen>(); } }
+        private static bool OnPictures { get { return UI.IsShowing<TradeScreen>() || UI.IsShowing<HubScreen>() || UI.IsShowing<SignalScreen>(); } }
 
         /// <summary>
         /// Dropping something on a locked item could swap the two and put the locked one in the
@@ -165,7 +165,7 @@ namespace QuasiTrade
 
         private static bool BeforeUse(ItemSlot __0)
         {
-            return __0 == null || !TradeItems.IsLocked(__0.Item);
+            return !OnPictures && (__0 == null || !TradeItems.IsLocked(__0.Item));
         }
 
         private static void AfterCanDrop(BasePickupItem __0, ItemStorage __1, ref bool __result)
@@ -186,7 +186,8 @@ namespace QuasiTrade
 
         private static bool BeforeCargoMenu(ScreenWithShipCargo __instance, ItemSlot __0, out bool __state)
         {
-            return TradeMenu.Before(__instance, __0, out __state);
+            __state = false;
+            return !OnPictures && TradeMenu.Before(__instance, __0, out __state);
         }
 
         private static void AfterCargoMenu(bool __state)

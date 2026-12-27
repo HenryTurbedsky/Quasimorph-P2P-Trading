@@ -13,6 +13,12 @@ namespace QuasiTrade
         public const int LimitPercent = 20;
 
         /// <summary>
+        /// Between cheap items a small difference is a lot of percent, so less than this is always fine.
+        /// Not for gifts. The game doesn't mention this rule to players, on purpose.
+        /// </summary>
+        public const int SmallDifference = 30;
+
+        /// <summary>
         /// How much less the cheaper side is worth, in percent of the other. A gift is 100.
         /// Rounded up, so a trade just over the limit never looks like it's within it.
         /// </summary>
@@ -25,7 +31,8 @@ namespace QuasiTrade
 
         public static bool IsFair(long mine, long theirs)
         {
-            return GapPercent(mine, theirs) <= LimitPercent;
+            return GapPercent(mine, theirs) <= LimitPercent
+                || mine > 0 && theirs > 0 && Math.Abs(mine - theirs) < SmallDifference;
         }
     }
 }

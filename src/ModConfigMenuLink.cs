@@ -38,13 +38,13 @@ namespace QuasiTrade
                 add(nameof(Settings.ShowEntireCargo), Settings.ShowEntireCargo, false, "Trading", "Show entire cargo to friends",
                     "Off: friends you trade with only see your items for trade. On: they see your whole ship cargo "
                         + "and can ask for the rest too. You still decide what to give.");
-                add(nameof(Settings.PublicRooms), Settings.PublicRooms, false, "Trade rooms", "Allow public rooms",
-                    "Off: only private rooms, for people who were invited. On: you can also open and join "
-                        + "public rooms with strangers. Rooms aren't in the mod yet, so this does nothing for now.");
-                add(nameof(Settings.FairInPublic), Settings.FairInPublic, true, "Trade rooms", "Only fair trades: public rooms",
-                    fairHelp + "Rooms aren't in the mod yet, so this does nothing for now.");
-                add(nameof(Settings.FairInPrivate), Settings.FairInPrivate, false, "Trade rooms", "Only fair trades: private rooms",
-                    fairHelp + "Trades between friends count as private.");
+                add(nameof(Settings.PublicRooms), Settings.PublicRooms, false, "Trade signals", "Allow trade signals",
+                    "Trade signals are public. On: you can start, find and join them. Strangers in them can see your "
+                        + "items for trade and invite you to trade.");
+                add(nameof(Settings.FairInPublic), Settings.FairInPublic, true, "Fair trades", "Only fair trades: in trade signals",
+                    fairHelp + "You also only see and start trade signals for fair trades.");
+                add(nameof(Settings.FairInPrivate), Settings.FairInPrivate, false, "Fair trades", "Only fair trades: with friends",
+                    fairHelp + "This is for trades outside trade signals.");
                 add(nameof(Settings.TestMode), Settings.TestMode, false, "Testing", "TEST mode",
                     "Adds pretend friends to the friend list, to try trading on your own. No items change hands with them, unless you turn that on below.");
                 add(nameof(Settings.SwapWithPretendFriends), Settings.SwapWithPretendFriends, false, "Testing", "Trade items with fake players",

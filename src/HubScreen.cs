@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using MGSC;
 using TMPro;
 using UnityEngine;
@@ -17,6 +18,7 @@ namespace QuasiTrade
     public sealed class HubScreen : MonoBehaviour
     {
         private const int Rows = 6;
+        private const string OurTurn = "Waiting for you";
         private const float RefreshSeconds = 3f; // for the pictures, which Steam may still be loading
 
         private readonly List<CommonButton> _rows = new List<CommonButton>();
@@ -26,14 +28,16 @@ namespace QuasiTrade
         private readonly Dictionary<Item, Item> _byPicture = new Dictionary<Item, Item>();
         private ItemPanel _items;
         private ItemStorage _storage;
-        private TextMeshProUGUI _message;
+        private TextMeshProUGUI _message, _tradesTitle;
+        private CommonButton _previousButton, _nextButton, _signalButton;
+        private int _page;
         private Image _heldIcon;
         private CanvasGroup _group;
         private Item _held; // the real item whose picture is being moved
         private int _heldFrom;
         private string _notice;
         private float _nextRefresh;
-        private int _drawnInvites, _drawnTrade, _drawnItems;
+        private int _drawnInvites, _drawnTrades, _drawnSignals, _drawnItems;
 
         /// <summary>Opens the hub. Returns a message for the player, or null if it worked.</summary>
         public static string Open()
@@ -67,7 +71,7 @@ namespace QuasiTrade
             builder.AddButton("Select items for trading", right, 121, 150, OpenItems);
 
             builder.MakePlainWindow(left, top, Rows * rowHeight + 2 * margin);
-            builder.FirstPanel.Title.text = TradeScreenBuilder.Title("Ongoing trades");
+            _tradesTitle = builder.FirstPanel.Title;
             for (int i = 0; i < Rows; i++)
             {
                 int row = i;
@@ -76,9 +80,12 @@ namespace QuasiTrade
                 _rows.Add(builder.AddButton("-", left + 11, rowTop - 2, 192, () => RowClicked(row)));
                 _statuses.Add(builder.AddRightText(_rows[i]));
             }
-            builder.AddButton("Trade with a friend", left, -56, 214, OpenFriends);
+            _previousButton = builder.AddButton("<", left - 88, -56, 30, () => TurnPage(-1));
+            builder.AddButton("Trade with a friend", left, -56, 138, OpenFriends);
+            _nextButton = builder.AddButton(">", left + 88, -56, 30, () => TurnPage(1));
+            _signalButton = builder.AddButton("Trade signals", left, -74, 138, OpenSignals);
 
-            _message = builder.AddText(0, -84, 480, 14);
+            _message = builder.AddText(0, -102, 480, 14);
             _heldIcon = builder.AddIcon();
             _group = GetComponent<CanvasGroup>();
             if (_group == null) _group = gameObject.AddComponent<CanvasGroup>();
@@ -103,37 +110,37 @@ namespace QuasiTrade
             // While the right-click menu is open, clicks are for that.
             bool onTop = !UI.IsAnyShowing(typeof(HubScreen));
             _group.blocksRaycasts = onTop;
-            if (!onTop)
+            if (!onTop) LetGo();
+            else
             {
-                LetGo();
-                return;
+                if (Input.GetMouseButtonDown(1)) RightClicked();
+                MoveHeldItem();
             }
-            if (Input.GetMouseButtonDown(1)) RightClicked();
-            MoveHeldItem();
 
-            TradeSession trade = TradeSession.Current;
             if (_drawnInvites != Invites.Version) _notice = null; // an answer is newer than what we said before
             if (_drawnInvites != Invites.Version || _drawnItems != TradeItems.Version
-                || _drawnTrade != (trade == null ? -1 : trade.Version) || Time.unscaledTime >= _nextRefresh) Draw();
+                || _drawnSignals != Signals.Version || _drawnTrades != TradeSession.AnyVersion || Time.unscaledTime >= _nextRefresh) Draw();
         }
 
         private void Draw()
         {
             _nextRefresh = Time.unscaledTime + RefreshSeconds;
-            TradeSession trade = TradeSession.Current;
             bool itemsChanged = _storage == null || _drawnItems != TradeItems.Version;
             _drawnInvites = Invites.Version;
             _drawnItems = TradeItems.Version;
-            _drawnTrade = trade == null ? -1 : trade.Version;
+            _drawnTrades = TradeSession.AnyVersion;
+            _drawnSignals = Signals.Version;
 
             _friends = Invites.Everyone;
-            if (trade != null)
-            {
-                _friends.Remove(trade.FriendId);
-                _friends.Insert(0, trade.FriendId);
-            }
-            // There can be more invites, 7 each way, than rows. The ones that need an answer come first.
-            if (_friends.Count > Rows) _friends.Sort((a, b) => Order(a).CompareTo(Order(b)));
+            foreach (TradeSession trade in TradeSession.All)
+                if (!_friends.Contains(trade.FriendId)) _friends.Add(trade.FriendId);
+            _friends = _friends.OrderBy(Order).ToList(); // keeps the order of equal ones, so rows don't jump around
+            int pages = Math.Max(1, (_friends.Count + Rows - 1) / Rows);
+            _page = Mathf.Clamp(_page, 0, pages - 1);
+            _friends = _friends.Skip(_page * Rows).Take(Rows).ToList();
+            _previousButton.gameObject.SetActive(_page > 0);
+            _nextButton.gameObject.SetActive(_page < pages - 1);
+            _tradesTitle.text = TradeScreenBuilder.Title("Ongoing trades" + (pages > 1 ? " (" + (_page + 1) + " of " + pages + ")" : ""));
             for (int i = 0; i < Rows; i++)
             {
                 bool used = i < _friends.Count;
@@ -145,6 +152,8 @@ namespace QuasiTrade
                 TradeScreenBuilder.SetRightText(_rows[i], _statuses[i], StatusOf(_friends[i]));
             }
 
+            _signalButton.SetRawCaption(Signals.Here ? "Signal " + Signals.Info.Frequency + ": " + Signals.Members.Count + " here"
+                : Signals.InviteCount > 0 ? "Trade signals: " + Signals.InviteCount + " new" : "Trade signals");
             if (itemsChanged) DrawItems(); // not every time, or tooltips would close
             _items.Title.text = TradeScreenBuilder.Title("Items for trade: " + TradeItems.UsedCells
                 + " of " + TradeItems.Columns * TradeItems.Rows);
@@ -165,34 +174,36 @@ namespace QuasiTrade
 
         private static bool IsOpen(ulong friend)
         {
-            return TradeSession.Current != null && TradeSession.Current.FriendId == friend;
+            return TradeSession.With(friend) != null;
         }
 
         private static int Order(ulong friend)
         {
-            if (IsOpen(friend)) return 0;
+            if (IsOpen(friend)) return StatusOf(friend) == OurTurn ? 0 : 2;
             switch (Invites.StateOf(friend))
             {
                 case InviteState.Ready: return 1;
-                case InviteState.Asked: return 2;
+                case InviteState.Asked: return 1;
                 default: return 3;
             }
         }
 
         private static string StatusOf(ulong friend)
         {
-            if (IsOpen(friend))
+            TradeSession trade = TradeSession.With(friend);
+            if (trade != null)
             {
-                TradeSession trade = TradeSession.Current;
                 if (trade.Deal.Done) return "Traded";
+                if (TradeNetwork.IsOnMission(friend)) return "On a mission";
                 return TradeTurn.IsOurs(trade.Deal.IAccepted, trade.Deal.TheyAccepted, trade.MyOffer.Empty, trade.TheirOffer.Empty)
-                    ? "Waiting for you" : "Waiting for them";
+                    ? OurTurn : "Waiting for them";
             }
+            if (TradeNetwork.IsOnMission(friend) && Invites.StateOf(friend) != InviteState.Asked) return "On a mission";
             switch (Invites.StateOf(friend))
             {
                 case InviteState.Waiting: return "Invited";
                 case InviteState.Asked: return "Wants to trade";
-                default: return "Waiting for you"; // both agreed, and we haven't offered anything
+                default: return OurTurn; // both agreed, and we haven't offered anything
             }
         }
 
@@ -219,10 +230,20 @@ namespace QuasiTrade
             {
                 if (Invites.StateOf(friend) == InviteState.Asked) Invites.SayYes(friend);
                 if (Invites.StateOf(friend) != InviteState.Ready) return "That invite is no longer open.";
-                if (TradeSession.Current != null)
-                    return "End your trade with " + TradeSession.Current.FriendName + " first. " + Invites.NameOf(friend) + " will wait.";
             }
             return TradeScreen.Open(friend);
+        }
+
+        private void TurnPage(int by)
+        {
+            _page += by;
+            Draw();
+        }
+
+        private void OpenSignals()
+        {
+            string problem = Signals.Here ? SignalScreen.Open() : SignalListScreen.Open();
+            if (problem != null) Say(problem);
         }
 
         private void OpenFriends()
@@ -263,13 +284,14 @@ namespace QuasiTrade
 
         private void EndTrade(ulong friend)
         {
-            if (!IsOpen(friend)) return;
-            if (TradeSession.Current.Busy)
+            TradeSession trade = TradeSession.With(friend);
+            if (trade == null) return;
+            if (trade.Busy)
             {
                 Say("Finishing the trade. One moment.");
                 return;
             }
-            TradeSession.End();
+            trade.End();
             Invites.Forget(friend);
         }
 

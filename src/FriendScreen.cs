@@ -11,7 +11,7 @@ namespace QuasiTrade
     /// Lists the friends who are in the game, so the player can invite some to trade and see who accepted.
     /// Friends who invited the player are here too. Some friends hide which game they play, so there's
     /// a button to show every Steam friend. What happened shows on the friend's row. Only real problems get a pop-up.
-    /// Nothing is sent to anyone until the player invites them. TEST mode adds pretend friends.
+    /// Also used to invite friends to a trade signal. Nothing is sent to anyone until the player invites them. TEST mode adds pretend friends.
     /// See TradeScreen for why the UIView group is a made-up number.
     /// </summary>
     [UIView((GameLoopGroup)7421, false, false)]
@@ -27,20 +27,23 @@ namespace QuasiTrade
         private List<SteamFriend> _friends = new List<SteamFriend>();
         private TextMeshProUGUI _title;
         private CommonButton _previousButton, _nextButton, _showAllButton;
-        private bool _showAll;
+        private bool _showAll, _forSignal;
         private bool _steamProblem;
         private int _page;
         private float _nextRefresh;
-        private int _drawnVersion;
+        private int _drawnVersion, _drawnSignals, _drawnTrades;
 
         /// <summary>Opens the list. Returns a message for the player, or null if it worked.</summary>
-        public static string Open()
+        /// <param name="forSignal">Whether to invite them to the player's trade signal instead of a trade.</param>
+        public static string Open(bool forSignal = false)
         {
             try
             {
                 HubScreen.Build();
-                TradeScreenBuilder.GetOrBuild<FriendScreen>((screen, builder) => screen.Arrange(builder));
-                UI.Chain<FriendScreen>().HideAll().Show().Fallback<HubScreen>();
+                TradeScreenBuilder.GetOrBuild<FriendScreen>((s, builder) => s.Arrange(builder))._forSignal = forSignal;
+                var chain = UI.Chain<FriendScreen>().HideAll().Show();
+                if (forSignal) chain.Fallback<SignalScreen>();
+                else chain.Fallback<HubScreen>();
                 return null;
             }
             catch (Exception e)
@@ -83,7 +86,12 @@ namespace QuasiTrade
         private void Update()
         {
             if (UI.IsAnyShowing(typeof(FriendScreen))) return;
-            if (_drawnVersion != Invites.Version) Draw();
+            if (_forSignal && !Signals.Here)
+            {
+                UI.Back(true); // the signal ended
+                return;
+            }
+            if (_drawnVersion != Invites.Version || _drawnSignals != Signals.Version || _drawnTrades != TradeSession.AnyVersion) Draw();
             if (Time.unscaledTime >= _nextRefresh) Refresh();
         }
 
@@ -115,7 +123,7 @@ namespace QuasiTrade
             var actions = new List<Action>();
             var pictures = new List<Func<Texture2D>>(); // only loaded for the page that's showing
             var shown = new HashSet<ulong>();
-            if (Settings.TestMode)
+            if (Settings.TestMode && !_forSignal)
             {
                 for (ulong id = PretendFriends.First; id <= PretendFriends.Last; id++)
                 {
@@ -130,8 +138,8 @@ namespace QuasiTrade
             // they are, or a double click would invite whoever took their place.
             var offline = new HashSet<ulong>();
             foreach (SteamFriend friend in _friends) if (!friend.Online) offline.Add(friend.Id);
-            List<ulong> ids = Invites.Everyone.FindAll(
-                id => Invites.StateOf(id) != InviteState.Waiting || !_friends.Exists(friend => friend.Id == id));
+            List<ulong> ids = Invites.Everyone.FindAll(id => !_forSignal
+                && (Invites.StateOf(id) != InviteState.Waiting || !_friends.Exists(friend => friend.Id == id)));
             foreach (SteamFriend friend in _friends) ids.Add(friend.Id);
             foreach (ulong id in ids)
             {
@@ -164,10 +172,12 @@ namespace QuasiTrade
             _previousButton.gameObject.SetActive(_page > 0);
             _nextButton.gameObject.SetActive(_page < pages - 1);
             _showAllButton.SetRawCaption(_showAll ? "Show who's playing" : "Show all friends");
-            _title.text = TradeScreenBuilder.Title("Trade with a friend"
+            _title.text = TradeScreenBuilder.Title((_forSignal ? "Invite to your signal" : "Trade with a friend")
                 + (pages > 1 ? " (" + (_page + 1) + " of " + pages + ")" : ""));
 
             _drawnVersion = Invites.Version;
+            _drawnSignals = Signals.Version;
+            _drawnTrades = TradeSession.AnyVersion;
         }
 
         private void RowClicked(int row)
@@ -191,27 +201,25 @@ namespace QuasiTrade
 
         private static bool IsTradingWith(ulong friend)
         {
-            return TradeSession.Current != null && TradeSession.Current.FriendId == friend;
+            return TradeSession.With(friend) != null;
         }
 
-        private static string StatusOf(ulong friend)
+        private string StatusOf(ulong friend)
         {
-            if (IsTradingWith(friend)) return "trade open";
-            switch (Invites.StateOf(friend))
-            {
-                case InviteState.Waiting:
-                    return Invites.SeemsUnreachable(friend) ? "no answer yet" : "invited, " + Invites.MinutesLeft(friend) + " min";
-                case InviteState.Asked: return "wants to trade";
-                case InviteState.Ready: return TradeNetwork.IsWaitingForUs(friend) ? "waiting for you" : "ready to trade";
-                default: return Invites.AnswerOf(friend);
-            }
+            if (!_forSignal) return Invites.StatusOf(friend);
+            return Signals.Has(friend) ? "here" : Signals.WasInvited(friend) ? "invited" : "";
         }
 
         private void FriendClicked(ulong friend)
         {
             InviteState state = IsTradingWith(friend) ? InviteState.Ready : Invites.StateOf(friend);
             string problem = null;
-            if (state == InviteState.None) problem = Invites.Send(friend);
+            if (_forSignal) problem = Signals.InviteFriend(friend);
+            else if (state == InviteState.None)
+            {
+                problem = Invites.Send(friend);
+                if (problem == null) UI.Back(true); // the hub shows the invite
+            }
             else if (state == InviteState.Waiting) Invites.Cancel(friend);
             else problem = HubScreen.Join(friend);
             if (problem != null) TradeSession.PopUp(problem);

@@ -18,8 +18,10 @@ namespace QuasiTrade.Tests
 
             public List<OfferedStack> Mine = new List<OfferedStack>(), Theirs = new List<OfferedStack>();
             public string Problem, Gave, Got, TradeId;
-            public bool Dragging, Ended;
+            public bool Dragging, Ended, Vanished, Off; // Off: the game closed or stands still
             public int Swaps, Joins, CalledOff;
+            public Func<string> Check = () => null; // more reasons not to swap, for several trades at once
+            public Action OnSwap = () => { }, OnCalledOff = () => { };
 
             public Side(TradeWorld world, ulong id, ulong other, ulong number)
             {
@@ -35,8 +37,10 @@ namespace QuasiTrade.Tests
                 if (_world.Lose(type)) return;
                 Other.Inbox.Enqueue(() =>
                 {
-                    Check(Message.TryParse(data, out Message message), "couldn't read " + type);
-                    Other.Link.Receive(message);
+                    Program.Check(Message.TryParse(data, out Message message), "couldn't read " + type);
+                    if (!Other.Vanished) Other.Link.Receive(message);
+                    else if (type == MessageType.AskOutcome) // like TradeNetwork.AnswerFromRecords
+                        Other.Send(Other.Swaps > 0 ? MessageType.Commit : MessageType.Abort, Link.MyNumber, body);
                 });
             }
 
@@ -52,22 +56,31 @@ namespace QuasiTrade.Tests
             private static string Text(List<OfferedStack> offer) => string.Join(",", offer.Select(o => o.Stack.Id + o.Offered));
 
             public void TheyJoined() => Joins++;
-            public void TheyLeft() => Theirs.Clear();
             public void TheyEnded() => Ended = true;
+            public void TheyVanished() => Vanished = true;
             public void TheyOffered(List<OfferedStack> offer) => Theirs = offer;
             public void TheirAcceptChanged() { }
             public void TheyAskedFor(List<uint> keys) { }
             public void TheyShowed(int tab, int tabs, List<StackInfo> stacks) { }
             public void TheyHidCargo() { }
+            public bool Away; // on a mission
+            public bool CanStartSwap => !Away && !Other.Away;
             public bool CanMoveItems => !Dragging;
-            public string PrepareSwap() => Problem;
-            public void SwapCalledOff(string why) => CalledOff++;
+            public string PrepareSwap() => Problem ?? Check();
+
+            public void SwapCalledOff(string why)
+            {
+                CalledOff++;
+                OnCalledOff();
+            }
+
             public void AfterSwap() { }
 
             public void Swap(string tradeId)
             {
-                Check(!Dragging, "moved items during a drag");
+                Program.Check(!Dragging, "moved items during a drag");
                 Swaps++;
+                OnSwap();
                 Gave = Text(Mine);
                 Got = Text(Theirs);
                 TradeId = tradeId;
@@ -95,7 +108,8 @@ namespace QuasiTrade.Tests
                 {
                     foreach (Side side in new[] { Host, Guest })
                     {
-                        side.Link.Tick();
+                        if (side.Off) continue;
+                        if (!side.Vanished) side.Link.Tick();
                         for (int i = 0; side.Inbox.Count > 0; i++)
                         {
                             Check(i < 1000, "endless messages");
@@ -172,6 +186,36 @@ namespace QuasiTrade.Tests
             world.CheckSwapped();
         }
 
+        private static void MissionHoldsSwap()
+        {
+            for (int run = 0; run < 2; run++)
+            {
+                var world = new TradeWorld().WithOffers();
+                Side away = run == 0 ? world.Host : world.Guest;
+                away.Away = true;
+                world.BothAccept();
+                world.Run(120);
+                Check(world.Host.Swaps + world.Guest.Swaps == 0, "swapped during a mission");
+                Check(world.Host.Link.Deal.Agreed && world.Guest.Link.Deal.Agreed, "the accepts didn't stay");
+                away.Away = false;
+                world.Run(3);
+                world.CheckSwapped();
+            }
+        }
+
+        private static void OneSideStartsFirst()
+        {
+            // The guest's game starts its side by itself when the host's Open arrives (TradeNetwork).
+            var world = new TradeWorld();
+            world.Host.Link.Open();
+            Action open = world.Guest.Inbox.Dequeue();
+            world.Guest.Link.Open();
+            open();
+            world.Run(1);
+            Check(world.Host.Link.Joined && world.Guest.Link.Joined, "not joined");
+            Check(world.Host.Joins > 0 && world.Guest.Joins > 0, "never told to show our cargo");
+        }
+
         private static void TakeBackInTime()
         {
             // Every way round: the change crosses the other player's accept or the host's Prepare.
@@ -246,6 +290,115 @@ namespace QuasiTrade.Tests
             world.Guest.Dragging = false;
             world.Run(5);
             world.CheckSwapped();
+        }
+
+        private static void ClosesWhenGone()
+        {
+            var world = new TradeWorld().WithOffers();
+            world.Run(120);
+            Check(!world.Host.Vanished && !world.Guest.Vanished, "closed while both were there");
+            world.Guest.Off = true;
+            world.Run(20);
+            Check(world.Host.Link.Quiet && !world.Host.Vanished, "closed too soon, or didn't notice");
+            world.Run(15);
+            Check(world.Host.Vanished, "stayed open");
+        }
+
+        private static void StandingStillIsNotGone()
+        {
+            var world = new TradeWorld().WithOffers();
+            // Our own game stood still, so we can't have heard anything.
+            world.Host.Off = world.Guest.Off = true;
+            world.Run(100);
+            world.Host.Off = world.Guest.Off = false;
+            world.Run(30);
+            Check(!world.Host.Vanished && !world.Guest.Vanished, "blamed the other player for our own pause");
+        }
+
+        private static void GoneBeforeJoining()
+        {
+            var world = new TradeWorld();
+            world.Guest.Off = true;
+            world.Host.Link.Open();
+            world.Run(300);
+            Check(!world.Host.Vanished, "waiting for a player to join must be allowed");
+            world.Host.Link.Broken();
+            world.Host.Link.Broken();
+            world.Run(10);
+            Check(!world.Host.Vanished, "one failure was enough");
+            world.Host.Link.Broken();
+            world.Run(1);
+            Check(world.Host.Vanished, "stayed open");
+        }
+
+        private static void GoneDuringSwap()
+        {
+            // The host's Commit is lost with the connection: the guest must wait for the answer.
+            var world = new TradeWorld().WithOffers();
+            world.Lose = type => type == MessageType.Commit;
+            world.BothAccept();
+            world.Run(2);
+            world.Lose = type => true;
+            world.Run(200);
+            Check(world.Host.Swaps == 1 && !world.Guest.Vanished && world.Guest.Link.Deal.Locked, "the guest didn't wait");
+            world.Lose = type => false;
+            world.Run(5);
+            world.CheckSwapped();
+
+            // The host never hears that the guest is ready, gives up and closes. Then the guest may too.
+            world = new TradeWorld().WithOffers();
+            world.Lose = type => type == MessageType.Prepared || type == MessageType.AskOutcome;
+            world.BothAccept();
+            world.Run(2);
+            world.Lose = type => true;
+            world.Run(60);
+            Check(world.Host.Vanished && !world.Guest.Vanished && world.Guest.Link.Deal.Locked, "the wrong one closed");
+            world.Lose = type => false;
+            world.Run(5);
+            Check(world.Host.Swaps + world.Guest.Swaps == 0 && !world.Guest.Link.Deal.Locked, "swapped, or stuck");
+        }
+
+        private static void QuitDuringSwap()
+        {
+            // The host quits while the guest waits for its decision: that calls it off.
+            var world = new TradeWorld().WithOffers();
+            world.Lose = type => type == MessageType.Prepared || type == MessageType.AskOutcome;
+            world.BothAccept();
+            world.Run(3);
+            Check(world.Guest.Link.InDoubt, "the guest should be waiting");
+            world.Lose = type => false;
+            world.Host.Link.Abandon();
+            world.Host.Link.End();
+            world.Host.Off = true;
+            world.Run(3);
+            Check(world.Guest.Ended && !world.Guest.Link.Deal.Locked && world.Guest.Swaps == 0, "the guest is stuck");
+        }
+
+        private static void ConnectionFuzz()
+        {
+            int swapped = 0, closed = 0;
+            for (int seed = 0; seed < 4000; seed++)
+            {
+                var random = new Random(seed);
+                var world = new TradeWorld().WithOffers();
+                if (random.Next(3) == 0) world.Host.Dragging = true;
+                if (random.Next(3) == 0) world.Guest.Dragging = true;
+                world.BothAccept();
+                // Cut the connection after some number of messages, for a while.
+                int left = random.Next(12);
+                world.Lose = type => left-- <= 0;
+                world.Run(random.Next(4) * 0.5);
+                world.Host.Dragging = world.Guest.Dragging = false;
+                world.Run(random.Next(70));
+                world.Lose = type => false;
+                world.Run(60);
+                Check(world.Host.Swaps == world.Guest.Swaps && world.Host.Swaps <= 1, "only one swapped, seed " + seed);
+                foreach (Side side in new[] { world.Host, world.Guest })
+                    Check(side.Vanished || !side.Link.Deal.Locked, "stuck, seed " + seed);
+                if (world.Host.Swaps == 1) swapped++;
+                if (world.Host.Vanished || world.Guest.Vanished) closed++;
+            }
+            Check(swapped > 200 && closed > 200, "the test should see both, swapped " + swapped + ", closed " + closed);
         }
 
         private static void SwapFuzz()

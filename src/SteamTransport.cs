@@ -6,14 +6,14 @@ namespace QuasiTrade
 {
     /// <summary>
     /// Sends messages through Steam's own peer-to-peer network, using the Steam
-    /// connection the game already has open. Only Steam friends are accepted, and the
-    /// player themself, for SteamCheck.
+    /// connection the game already has open. Only lets through who TradeNetwork allows.
     /// </summary>
     public sealed class SteamTransport : IPeerTransport, IDisposable
     {
         private const int Channel = 7421; // any fixed number, the same for both players
         private const int BatchSize = 16;
 
+        private readonly Func<ulong, bool> _mayConnect, _mayDeliver;
         private readonly IntPtr[] _inbox = new IntPtr[BatchSize];
         private readonly Callback<SteamNetworkingMessagesSessionRequest_t> _onRequest;
         private readonly Callback<SteamNetworkingMessagesSessionFailed_t> _onFailed;
@@ -22,18 +22,16 @@ namespace QuasiTrade
         public event Action<ulong, string> Failed;
 
         /// <summary>Throws InvalidOperationException if Steam isn't ready yet.</summary>
-        public SteamTransport()
+        /// <param name="mayConnect">Whether to accept a connection from this player.</param>
+        /// <param name="mayDeliver">Asked once for each message.</param>
+        public SteamTransport(Func<ulong, bool> mayConnect, Func<ulong, bool> mayDeliver)
         {
+            _mayConnect = mayConnect;
+            _mayDeliver = mayDeliver;
             // Starts finding Steam relays early, so the first connection is quicker.
             SteamNetworkingUtils.InitRelayNetworkAccess();
             _onRequest = Callback<SteamNetworkingMessagesSessionRequest_t>.Create(OnSessionRequest);
             _onFailed = Callback<SteamNetworkingMessagesSessionFailed_t>.Create(OnSessionFailed);
-        }
-
-        private static bool IsAllowed(ulong peer)
-        {
-            return peer == SteamUser.GetSteamID().m_SteamID || SteamFriends.GetFriendRelationship(new CSteamID(peer))
-                == EFriendRelationship.k_EFriendRelationshipFriend;
         }
 
         public string Send(ulong peer, byte[] data)
@@ -87,7 +85,7 @@ namespace QuasiTrade
                     _inbox[i] = IntPtr.Zero;
                 }
 
-                if (data != null && IsAllowed(sender) && Received != null) Received(sender, data);
+                if (data != null && _mayDeliver(sender) && Received != null) Received(sender, data);
             }
         }
 
@@ -100,7 +98,7 @@ namespace QuasiTrade
         private void OnSessionRequest(SteamNetworkingMessagesSessionRequest_t request)
         {
             SteamNetworkingIdentity identity = request.m_identityRemote;
-            if (IsAllowed(identity.GetSteamID64()))
+            if (_mayConnect(identity.GetSteamID64()))
                 SteamNetworkingMessages.AcceptSessionWithUser(ref identity);
             else
                 SteamNetworkingMessages.CloseSessionWithUser(ref identity);

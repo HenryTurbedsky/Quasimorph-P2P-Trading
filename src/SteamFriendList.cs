@@ -44,6 +44,25 @@ namespace QuasiTrade
             return found.OrderByDescending(f => f.Playing).ThenByDescending(f => f.Online).ThenBy(f => f.Name).ToList();
         }
 
+        public static bool IsFriend(ulong id)
+        {
+            return SteamFriends.GetFriendRelationship(new CSteamID(id)) == EFriendRelationship.k_EFriendRelationshipFriend;
+        }
+
+        /// <summary>Asks Steam for the name and picture of someone who isn't a friend. They come a moment later.</summary>
+        public static void LoadNameOf(ulong id)
+        {
+            if (!PretendFriends.Has(id)) SteamFriends.RequestUserInformation(new CSteamID(id), false);
+        }
+
+        /// <summary>Opens a window of the Steam overlay, where the player decides. False if the overlay is off.</summary>
+        public static bool OpenOverlay(ulong id, bool addFriend)
+        {
+            if (!SteamUtils.IsOverlayEnabled()) return false;
+            SteamFriends.ActivateGameOverlayToUser(addFriend ? "friendadd" : "steamid", new CSteamID(id));
+            return true;
+        }
+
         public static string NameOf(ulong id)
         {
             return PlayerName.Clean(SteamFriends.GetFriendPersonaName(new CSteamID(id)));

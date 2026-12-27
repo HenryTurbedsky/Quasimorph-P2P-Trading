@@ -14,8 +14,8 @@ namespace QuasiTrade
     }
 
     /// <summary>
-    /// Who we invited to trade, who invited us, and who said yes. Several can be open at once, but only one trade
-    /// can, so the others wait. Times are in seconds, from any clock that only goes forward.
+    /// Who we invited to trade, who invited us, and who said yes. Several can be open at once.
+    /// Times are in seconds, from any clock that only goes forward.
     /// </summary>
     public sealed class InviteList
     {

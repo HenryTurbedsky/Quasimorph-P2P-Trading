@@ -34,6 +34,9 @@ namespace QuasiTrade
         /// <summary>The same for private rooms. Off by default, so friends can give gifts.</summary>
         public static bool FairInPrivate { get; private set; }
 
+        /// <summary>The last trade signal the player started, so they can easily return to it. Not in the menu.</summary>
+        public static string LastFrequency { get; private set; } = "";
+
         public static string Folder
         {
             get
@@ -62,12 +65,27 @@ namespace QuasiTrade
                 PublicRooms = Read(json, nameof(PublicRooms), PublicRooms, ref complete);
                 FairInPublic = Read(json, nameof(FairInPublic), FairInPublic, ref complete);
                 FairInPrivate = Read(json, nameof(FairInPrivate), FairInPrivate, ref complete);
+                string frequency = json[nameof(LastFrequency)] == null ? "" : json[nameof(LastFrequency)].Value;
+                if (SignalFrequency.IsValid(frequency)) LastFrequency = frequency;
                 if (!complete) // so every setting is there to edit
                     Save(TestMode, SwapWithPretendFriends, ShowEntireCargo, PublicRooms, FairInPublic, FairInPrivate);
             }
             catch (Exception e)
             {
                 Debug.LogWarning("[QuasiTrade] Couldn't read all the settings, so the rest use the defaults: " + e.Message);
+            }
+        }
+
+        public static void SaveFrequency(string frequency)
+        {
+            LastFrequency = frequency;
+            try
+            {
+                Save(TestMode, SwapWithPretendFriends, ShowEntireCargo, PublicRooms, FairInPublic, FairInPrivate);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[QuasiTrade] Couldn't save the frequency: " + e.Message);
             }
         }
 
@@ -88,6 +106,7 @@ namespace QuasiTrade
             json[nameof(PublicRooms)] = publicRooms;
             json[nameof(FairInPublic)] = fairInPublic;
             json[nameof(FairInPrivate)] = fairInPrivate;
+            json[nameof(LastFrequency)] = LastFrequency;
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
             File.WriteAllText(FilePath, json.ToString(2));
             TestMode = testMode;

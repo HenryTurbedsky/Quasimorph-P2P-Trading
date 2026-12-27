@@ -72,16 +72,34 @@ namespace QuasiTrade.Tests
                 ("items for trade can swap places", SelectionSwapsPlaces),
                 ("moving items for trade never loses one", SelectionNeverLosesItems),
                 ("an ongoing trade shows whose turn it is", TurnFollowsOffersAndAccepts),
+                ("only one trade can claim an item", ClaimsAreExclusive),
+                ("a refused claim keeps nothing", RefusedClaimKeepsNothing),
+                ("two trades with the same item: only one swaps", SameItemInTwoTrades),
+                ("no timing lets an item swap twice", SameItemAnyTiming),
+                ("a signal survives the trip through Steam", SignalRoundTrip),
+                ("a signal with anything wrong is left out", SignalRejectsBadData),
+                ("a frequency is four digits", FrequencyTyping),
+                ("labels go from trading to looking for to neither", LabelClicks),
+                ("shown items survive the trip and stay few", ShownItems),
+                ("strangers can't flood us", StrangersAreLimited),
                 ("trade messages survive the trip", WireRoundTrip),
                 ("bad trade messages are refused", WireRefusesBad),
                 ("a cargo tab always fits in a message", BigCargoTab),
                 ("two games swap once both accept", SwapWorks),
                 ("offers made before the other joins arrive", JoinLate),
+                ("a mission holds the swap, and the accepts stay", MissionHoldsSwap),
+                ("shows items as soon as one side opens", OneSideStartsFirst),
                 ("taking back an accept in time stops the swap", TakeBackInTime),
                 ("a changed cargo stops the swap for both", CargoChangedStopsSwap),
                 ("a lost answer is asked for again", LostCommit),
                 ("late messages from an old trade do nothing", OldTradeIgnored),
                 ("nothing moves while an item is dragged", DragDelaysSwap),
+                ("closes a trade when the other game is gone", ClosesWhenGone),
+                ("doesn't blame the other game for our own pause", StandingStillIsNotGone),
+                ("closes a trade nobody can join", GoneBeforeJoining),
+                ("waits for the answer if the connection dies mid-swap", GoneDuringSwap),
+                ("quitting mid-swap calls it off", QuitDuringSwap),
+                ("both or neither swap when the connection dies (4000 times)", ConnectionFuzz),
                 ("both swap the same, or neither, whatever is lost", SwapFuzz),
             };
 
@@ -423,9 +441,6 @@ namespace QuasiTrade.Tests
         private static void RoomsPrivateByDefault()
         {
             Check(default(RoomAccess) == RoomAccess.Private, "an unset room is public");
-            Check(RoomRules.AccessFor(true, false) == RoomAccess.Private, "made a public room while they're off");
-            Check(RoomRules.AccessFor(false, true) == RoomAccess.Private, "made a public room without being asked");
-            Check(RoomRules.AccessFor(true, true) == RoomAccess.Public, "couldn't make a public room");
         }
 
         private static void RoomJoining()
@@ -442,9 +457,11 @@ namespace QuasiTrade.Tests
         private static void FairTrades()
         {
             Check(FairTrade.IsFair(100, 100) && FairTrade.IsFair(100, 80) && FairTrade.IsFair(80, 100), "refused a fair trade");
-            Check(!FairTrade.IsFair(100, 79) && !FairTrade.IsFair(79, 100), "allowed more than 20%");
+            Check(!FairTrade.IsFair(1000, 790) && !FairTrade.IsFair(790, 1000), "allowed more than 20%");
             Check(!FairTrade.IsFair(10000, 7999) && FairTrade.GapPercent(10000, 7999) == 21, "rounded an unfair trade down");
-            Check(!FairTrade.IsFair(0, 5) && FairTrade.GapPercent(5, 0) == 100, "a gift counts as fair");
+            Check(FairTrade.IsFair(1, 30) && FairTrade.IsFair(30, 1) && FairTrade.IsFair(100, 71), "refused a small difference");
+            Check(!FairTrade.IsFair(1, 31) && !FairTrade.IsFair(100, 70) && !FairTrade.IsFair(70, 100), "30 isn't a small difference");
+            Check(!FairTrade.IsFair(0, 5) && !FairTrade.IsFair(5, 0) && FairTrade.GapPercent(5, 0) == 100, "a gift counts as fair");
             Check(FairTrade.GapPercent(long.MaxValue, long.MaxValue) == 0 && !FairTrade.IsFair(long.MaxValue, 1), "huge values broke it");
         }
 

@@ -14,7 +14,7 @@ namespace QuasiTrade
     /// </summary>
     internal sealed partial class TradeSession : ITradeSide
     {
-        private const float ShowCargoEverySeconds = 2;
+        private const float ShowCargoEverySeconds = 0.5f; // only what changed
         private const int MaxKnown = 10000;
 
         private sealed class KnownStack
@@ -33,6 +33,13 @@ namespace QuasiTrade
         private float _nextShow;
         private uint _nextKey = 1;
         private HashSet<uint> _askedBefore = new HashSet<uint>();
+        private List<uint> _askedWhileLocked;
+
+        /// <summary>Goes up when items changed hands, so cargo screens know to redraw.</summary>
+        public static int Swaps { get; private set; }
+
+        /// <summary>Items really changed hands. False in a practice trade.</summary>
+        public bool Swapped { get; private set; }
 
         /// <summary>Null in a trade with a pretend friend.</summary>
         public TradeLink Link { get; private set; }
@@ -52,13 +59,14 @@ namespace QuasiTrade
         private void TickRemote()
         {
             Link.Tick();
-            if (Deal.Done || Current != this) return;
+            if (Deal.Done || !IsOpen) return;
             if (Link.Quiet != _wasQuiet)
             {
                 _wasQuiet = Link.Quiet;
-                Say(_wasQuiet
-                    ? FriendName + "'s game hasn't answered for a while. It may be minimised or closed."
-                    : FriendName + " is back.");
+                Say(!_wasQuiet ? FriendName + " is back."
+                    : "Lost contact with " + FriendName + ". " + (Link.InDoubt
+                        ? "This waits until their game says if the items changed hands."
+                        : "The trade closes soon if they don't come back."));
             }
             if (Link.Joined && !Deal.Locked && Time.unscaledTime >= _nextShow) ShowMyCargo();
         }
@@ -133,14 +141,7 @@ namespace QuasiTrade
             if (_wasJoined) return; // only catching up after a lost connection
             _wasJoined = true;
             Say(FriendName + " joined the trade. " + (TradeItems.All.Count == 0 ? NoItems : "Click items to offer them."));
-            Tell(FriendName + " joined the trade.");
-        }
-
-        public void TheyLeft()
-        {
-            ForgetTheirSide();
-            Say(FriendName + " closed the trade, but can come back. Your offer stays.");
-            Tell(FriendName + " closed the trade.");
+            Tell(FriendName + " opened the trade.");
         }
 
         public void TheyEnded()
@@ -151,20 +152,22 @@ namespace QuasiTrade
                 Say(FriendName + " left. Your trade is complete.");
                 return;
             }
-            if (Current == this) Current = null; // the screen notices and closes
-            Invites.Tell(FriendName + " ended the trade. Nothing was traded.");
+            Close();
+            Invites.Tell(FriendName + " ended the trade or closed their save. Nothing was traded.");
         }
 
-        private void ForgetTheirSide()
+        public void TheirMissionChanged(bool started)
         {
-            _wasJoined = false;
-            _askedBefore.Clear();
-            _theirProblem = null;
-            _theirStacks.Clear();
-            TheirOffer.Clear();
-            IAsked.Share(false);
-            SetFriendTabs(1);
-            _known.Clear();
+            if (Deal.Done) return;
+            Say(FriendName + (!started ? " is back on their ship."
+                : Deal.Agreed ? " started a mission. The trade finishes when they're back." : " started a mission. Your trade stays open."));
+        }
+
+        public void TheyVanished()
+        {
+            End(); // also tells them, in case it was only the connection
+            Invites.Forget(FriendId);
+            Invites.Tell("Lost the connection to " + FriendName + ", so the trade closed. Nothing was traded.");
         }
 
         public void TheyOffered(List<OfferedStack> offer)
@@ -206,6 +209,7 @@ namespace QuasiTrade
 
         public void TheyAskedFor(List<uint> keys)
         {
+            if (Deal.Locked) _askedWhileLocked = keys; // their game won't repeat it
             if (Deal.Done || Deal.Locked) return;
             var wanted = new HashSet<uint>(keys);
             List<Item> asked = Tradable(MyCargo).FindAll(
@@ -252,6 +256,7 @@ namespace QuasiTrade
             foreach (Item item in new List<Item>(IAsked.Items))
                 if (item.Storage == null) gone |= IAsked.Remove(item);
             if (gone) SendMyRequests();
+            if (tab == 0) PickWanted();
             if (_known.Count > MaxKnown)
                 foreach (uint key in _known.Keys.ToList())
                     if (_known[key].Item.Storage == null && TheirOffer.CountOf(_known[key].Item) == 0) _known.Remove(key);
@@ -309,11 +314,14 @@ namespace QuasiTrade
 
         // ---- The swap. TradeLink decides when ----
 
+        public bool CanStartSwap { get { return TradeKeeper.OnShip && !TradeNetwork.IsOnMission(FriendId); } }
+
         public bool CanMoveItems { get { return !UI.Drag.IsDragging; } }
 
         public string PrepareSwap()
         {
             if (_theirProblem != null) return _theirProblem;
+            if (!TradeKeeper.OnShip) return "Trades only finish on the ship."; // left in the last moment
             if (CargoChanged())
             {
                 _cargoChanged = true;
@@ -331,12 +339,16 @@ namespace QuasiTrade
                 if (item == null) return FriendName + " offers something your game can't make.";
                 _incoming.Add(item);
             }
-            return null;
+            // The last check, because from here on these items are only for this trade.
+            Item taken;
+            if (_claims.TryClaim(this, MyOffer.Items, out taken)) return null;
+            return NameOf(taken) + " is being traded with " + ((TradeSession)_claims.OwnerOf(taken)).FriendName + " right now.";
         }
 
         public void SwapCalledOff(string why)
         {
             _incoming = null;
+            _claims.Release(this);
             if (_cargoChanged)
             {
                 _cargoChanged = false;
@@ -344,6 +356,10 @@ namespace QuasiTrade
             }
             else Say((why == null ? "" : why + " ") + "Nothing was traded. Both must accept again.");
             Tell("Your trade with " + FriendName + " didn't go through. Nothing was traded.");
+            if (_askedWhileLocked == null || Deal.Locked) return;
+            List<uint> keys = _askedWhileLocked;
+            _askedWhileLocked = null;
+            TheyAskedFor(keys);
         }
 
         public void Swap(string tradeId)
@@ -354,7 +370,8 @@ namespace QuasiTrade
 
             // Usually changes nothing. We promised these items, so if one moved in the last moment, follow it.
             MyOffer.Match(TradableCount, item => new Item[0]);
-            foreach (Item item in MyOffer.Items)
+            var given = new List<Item>(MyOffer.Items);
+            foreach (Item item in given)
             {
                 try
                 {
@@ -378,6 +395,13 @@ namespace QuasiTrade
                 }
             }
             _incoming = null;
+            foreach (Item item in TheirOffer.Items) // they don't have these any more
+                if (item.Storage != null && FriendCargo.ShipCargo.Contains(item.Storage)) item.Storage.Remove(item);
+            Swaps++;
+            Swapped = true;
+            _claims.Release(this);
+            foreach (TradeSession other in All)
+                if (other != this) other.WentTo(FriendName, given);
         }
 
         private bool SwapsWithPretend
@@ -466,7 +490,7 @@ namespace QuasiTrade
             TheyAsked.Share(false);
             // Both save right away, so quitting without saving can't bring back what was given.
             UI.Resolve<SaveManager>().SaveGame();
-            Say("Trade complete. New items are in your first cargo tab. Your game was saved.");
+            Say(""); // the screen itself shows that the trade was made
             Tell("Your trade with " + FriendName + " is complete.");
         }
 

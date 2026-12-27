@@ -12,7 +12,10 @@
     <Compile Include="..\..\src\PlayerName.cs" />
     <Compile Include="..\..\src\FairTrade.cs" />
     <Compile Include="..\..\src\InviteList.cs" />
+    <Compile Include="..\..\src\ItemClaims.cs" />
     <Compile Include="..\..\src\RoomRules.cs" />
+    <Compile Include="..\..\src\SignalInfo.cs" />
+    <Compile Include="..\..\src\StrangerLimits.cs" />
     <Compile Include="..\..\src\TradeDeal.cs" />
     <Compile Include="..\..\src\TradeLink.cs" />
     <Compile Include="..\..\src\TradeOffer.cs" />

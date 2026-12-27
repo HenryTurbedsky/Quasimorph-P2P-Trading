@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.RegularExpressions;
 using UnityEngine;
 
 namespace QuasiTrade
@@ -11,6 +12,7 @@ namespace QuasiTrade
     /// </summary>
     internal static class TradeRecords
     {
+        private static HashSet<ulong> _players; // read once. Newer ones are in TradeNetwork
         private static readonly HashSet<string> _made = new HashSet<string>(); // in case the file can't be written
 
         private static string FilePath
@@ -31,6 +33,29 @@ namespace QuasiTrade
             {
                 Debug.LogWarning("[QuasiTrade] Couldn't write down the trade: " + e.Message);
             }
+        }
+
+        /// <summary>Did we ever trade with this player?</summary>
+        public static bool Mentions(ulong player)
+        {
+            if (_players == null)
+            {
+                _players = new HashSet<ulong>();
+                try
+                {
+                    if (File.Exists(FilePath))
+                        foreach (Match match in Regex.Matches(File.ReadAllText(FilePath), @"^\S+ \S+  with .*\((\d{1,20})\)\r?$", RegexOptions.Multiline))
+                        {
+                            ulong id;
+                            if (ulong.TryParse(match.Groups[1].Value, out id)) _players.Add(id);
+                        }
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("[QuasiTrade] Couldn't read the trade records: " + e.Message);
+                }
+            }
+            return _players.Contains(player);
         }
 
         public static bool Contains(string tradeId)
