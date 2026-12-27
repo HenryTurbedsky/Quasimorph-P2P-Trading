@@ -1,8 +1,8 @@
 # QuasiTrade
 
-A mod for [Quasimorph](https://store.steampowered.com/app/2059170) that lets Steam friends trade items between their single-player games. The name is a working title.
+A mod for [Quasimorph](https://store.steampowered.com/app/2059170) for trading items with other players, between your single-player games. The name is a working title.
 
-> **This is an early test version. Trading with friends is new and has hardly been tested.**
+> **This is an early test version. Trading has hardly been tested between two players, and trade signals not at all.**
 > Items really change hands, so use a new save slot, not one you care about. You can also try it alone with a pretend friend.
 
 ![The trade screen in Quasimorph: your cargo on the left, and what each side gives on the right](docs/images/trade-screen.png)
@@ -13,7 +13,9 @@ A mod for [Quasimorph](https://store.steampowered.com/app/2059170) that lets Ste
 
 **[Download QuasiTrade 0.3.0](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/releases/download/v0.3.0/QuasiTrade-0.3.0.zip)** or see [all versions](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/releases).
 
-You need Quasimorph 1.1 on Steam, on Windows. It isn't on the Steam Workshop yet.
+**This page describes 0.4.0, which isn't ready to download here yet.** It can't trade with 0.3.0, so you both need the same version. You can also [build it yourself](#build-it-yourself).
+
+You need Quasimorph 1.1 on Steam, on Windows. It isn't public on the Steam Workshop yet.
 
 ## Install
 
@@ -49,13 +51,25 @@ You both need the same version of the mod and of the game, and to be Steam frien
 3. The other's Trade button lights up. They click it, then your name under **Ongoing trades**, to say yes and open the trade.
 4. When your friend shows as **waiting for you**, click them to open the trade too.
 5. Click your items to offer them. Under **Friend's items**, click what you want, and it goes straight into their offer.
-6. When both of you press **Accept**, the items swap and both games save. New items go to your first cargo tab.
+6. When both of you press **Accept**, the items swap. New items go where your cargo's tab filters say, and food goes to the fridge.
 
-Changing an offer takes back both accepts. Quest items can't be traded, and neither can items the other game couldn't copy exactly. The mod tells you when that's so.
+**Going on a mission?** If you accepted before you left, the trade can still be made. Back on the ship, click **Trade** and open the finished trade to collect your items. You can have several trades open, one with each person.
+
+Changing an offer takes back both accepts. Leaving the screen doesn't. By default you can't accept if the two sides differ by more than 20% in value, so turn off `FairInPrivate` to give gifts. Quest items can't be traded, and neither can items the other game couldn't copy exactly. The mod tells you when that's so.
 
 To check your own items first, load a save, press **F8** and click **Check which of my items can be traded**. It moves nothing.
 
-**Don't close the game while it says "Finishing..."**. That normally takes less than a second. If one game closes right then, one of you could end up with too much or too little. Every trade is written down in `trades.txt`, next to the [settings file](#settings).
+**Don't close the game while it says "Finishing..."**. That normally takes less than a second. If one game closes right then, one of you could end up with too much or too little. The mod doesn't save the game itself, but remembers a trade until your game has saved it. Every trade is written down in `trades.txt`, next to the [settings file](#settings).
+
+## Meet other players
+
+Trade signals are public places where players see each other's items for trade. Trades are still between two people.
+
+1. Turn on **Allow trade signals** (see [Settings](#settings)) and load a save.
+2. Click **Trade**, then **Trade signals**. Join one from the list, type a 4-digit frequency, or start your own.
+3. Click a person to see their items. Click the items you'd like, then **Invite to trade**.
+
+Anyone can join a signal, so the frequency isn't a password. Right-click someone to ignore them until you close the game.
 
 ## Try it alone
 
@@ -64,12 +78,12 @@ You can do this without a friend. No items change hands, unless you turn on `Swa
 1. Turn on **TEST mode** (see [Settings](#settings)).
 2. Load a save and [choose some items for trade](#choose-your-items-for-trade).
 3. Click **Trade with a friend**, then a **Pretend friend** to invite them. You can invite several and keep playing. Each one answers differently, and the Trade button lights up when someone accepts.
-4. Click a friend who is **ready to trade**. You trade with one at a time, and the others wait.
+4. Click a friend who is **ready to trade**. You can have a trade open with each of them.
 5. Click an item to offer it, and again to take it back.
 6. Open **Friend's items** and click what you want.
 7. The three **Friend** buttons play the other player. Press **Accept** when you're happy with the trade.
 
-Press **Back** to keep playing. The trade stays open, and the Trade button lights up when something changes. Invites last 10 minutes. Loading a save or quitting ends them all, and the trade.
+Press **Back** to keep playing. The trade stays open, and the Trade button lights up when something changes. Invites last 10 minutes. Loading a save or quitting ends them all, and any open trades.
 
 | Mark | Meaning |
 |---|---|
@@ -104,10 +118,10 @@ Without it, start the game once with the mod, close it, then edit this file:
 |---|---|---|
 | `ShowEntireCargo` | off | Friends you trade with can see your whole cargo, not just your items for trade, and ask for the rest |
 | `FairInPrivate` | on | Refuses trades with friends where the two sides differ in value by more than 20% |
-| `FairInPublic` | on | The same for public rooms, which aren't built yet |
-| `PublicRooms` | off | Allows public rooms, which aren't built yet |
+| `FairInPublic` | on | The same in trade signals. You also only see and start signals for fair trades |
+| `PublicRooms` | off | Allows trade signals. Strangers in them can see your items for trade and invite you |
 | `TestMode` | off | Adds the pretend friends |
-| `SwapWithPretendFriends` | off | Needs `TestMode`. Trades with pretend friends really swap items and save your game. There's no undo, so use a test save. |
+| `SwapWithPretendFriends` | off | Needs `TestMode`. Trades with pretend friends really swap items, so use a test save. |
 
 ## If something goes wrong
 
@@ -119,7 +133,11 @@ Without it, start the game once with the mod, close it, then edit this file:
 
 ## What it sends
 
-The mod uses Steam's own networking and has no server. It only talks to your Steam friends and ignores everyone else. It sends invites with your game version, and during a trade your items for trade, offers and requests. Only if you turn on `ShowEntireCargo` does it send the rest of your cargo too. The F8 window sends a short hello when you click **Say hello to...**. If you click **Test Steam on my own**, it also opens a public Steam room for a few seconds to see if it can be found. Nobody can trade or send you anything through it.
+The mod uses Steam's own networking and has no server. Your friends get your invites, with your game version. The people you trade with get your items for trade, offers and requests, and only if you turn on `ShowEntireCargo` the rest of your cargo too. People you have an invite, trade or signal with can see when you're on a mission.
+
+Trade signals are public and off by default. If you allow and join one, everyone in it can see your Steam name and picture, your top faction and all your items for trade, and they can invite you to trade. Anyone who searches can see a signal's frequency, labels and who started it. Everyone else is ignored.
+
+The F8 window sends a short hello when you click **Say hello to...**. If you click **Test Steam on my own** there, it also opens a public Steam room for a few seconds to see if it can be found. Nobody can trade or send you anything through it.
 
 ## Roadmap
 
@@ -127,10 +145,10 @@ The mod uses Steam's own networking and has no server. It only talks to your Ste
 - [x] Keep playing while a trade is open
 - [x] Choose which items are for trade, and lock them
 - [x] Connect two games through Steam
-- [ ] Trade with friends over Steam, with condition, ammo and uses (written, needs a test with two players)
-- [ ] Several trades open at once
+- [ ] Trade with friends over Steam, with condition, ammo and uses (worked once between two players)
+- [x] Several trades open at once
 - [ ] Modified items
-- [ ] Trade rooms, private by default
+- [ ] Trade signals, to meet other players (written, needs a test with two players)
 - [ ] Steam Workshop release
 
 ## Build it yourself
