@@ -1,6 +1,6 @@
 # Quasimorph P2P Trading: notes for Claude
 
-QuasiTrade is a Quasimorph mod for trading items between two single-player games over Steam peer-to-peer.
+Trade with Players is a Quasimorph mod for trading items between two single-player games over Steam peer-to-peer.
 README.md has the roadmap and build commands. docs/game-notes.md has what we know about the game's code.
 
 ## Decisions so far
@@ -25,7 +25,7 @@ README.md has the roadmap and build commands. docs/game-notes.md has what we kno
 - MCM (Mod Configuration Menu) is optional, so players don't need it installed. We keep settings in our own file and only link to MCM if it's there.
 - Everything with the pretend friend is behind TEST mode, a setting that's off by default. `SwapWithPretendFriends` ("Trade items with fake players", also off) makes those trades really swap items, through the same code as a real trade, and then counts the cargo. It doesn't test Steam, the messages or the other player's side.
 - Players pick a friend in the game's own UI: a Trade button above Spacecraft on the ship view, then a list of Steam friends in the game. The F8 window is only for testing.
-- "QuasiTrade" is a working title for the mod. The repository is Quasimorph-P2P-Trading, and it is public.
+- The mod is called "Trade with Players" (the user's decision, 2026-12-26). It was QuasiTrade before, and the code, files, settings folder and `UniqueModName` keep that name on purpose, so nobody loses settings or runs the mod twice. The repository is Quasimorph-P2P-Trading, and it is public.
 
 ## Where things stand
 

@@ -1,6 +1,6 @@
-# QuasiTrade
+# Trade with Players
 
-A mod for [Quasimorph](https://store.steampowered.com/app/2059170) for trading items with other players, between your single-player games. The name is a working title.
+A mod for [Quasimorph](https://store.steampowered.com/app/2059170) for trading items with other players, between your single-player games.
 
 > **This is an early test version. Trading has hardly been tested between two players, and trade signals not at all.**
 > Items really change hands, so use a new save slot, not one you care about. You can also try it alone with a pretend friend.
@@ -11,7 +11,9 @@ A mod for [Quasimorph](https://store.steampowered.com/app/2059170) for trading i
 
 ## Download
 
-**[Download QuasiTrade 0.3.0](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/releases/download/v0.3.0/QuasiTrade-0.3.0.zip)** or see [all versions](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/releases).
+**[Download version 0.3.0](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/releases/download/v0.3.0/QuasiTrade-0.3.0.zip)** or see [all versions](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/releases).
+
+It used to be called QuasiTrade, so its files and folders still have that name. Version 0.3.0 also still shows it in the game.
 
 **This page describes 0.4.0, which isn't ready to download here yet.** It can't trade with 0.3.0, so you both need the same version. You can also [build it yourself](#build-it-yourself).
 
@@ -106,7 +108,7 @@ This has only been tried once between two players, so [tell us how it went](http
 
 ## Settings
 
-With [Mod Configuration Menu](https://github.com/Crynano/Mod-Configuration-Menu), which is optional, they're under **MODS > QuasiTrade** in the main menu.
+With [Mod Configuration Menu](https://github.com/Crynano/Mod-Configuration-Menu), which is optional, they're under **MODS > Trade with Players** in the main menu.
 
 Without it, start the game once with the mod, close it, then edit this file:
 

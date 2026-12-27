@@ -99,7 +99,7 @@ namespace QuasiTrade
                 _nextRefresh = 0;
                 e.Use();
             }
-            if (_open) _rect = GUILayout.Window(WindowId, _rect, DrawWindow, "QuasiTrade connection test (F8)");
+            if (_open) _rect = GUILayout.Window(WindowId, _rect, DrawWindow, "Trade with Players: connection test (F8)");
         }
 
         private void DrawWindow(int id)

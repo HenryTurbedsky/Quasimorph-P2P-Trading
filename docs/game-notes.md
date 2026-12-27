@@ -134,10 +134,10 @@ What the commands do, from the game's code:
 Plan:
 
 1. Done: the `UniqueModName` is `QuasiTrade`. Changing it later resets players' on/off choice, and an old copy under the old name would load as a second mod.
-2. Done: the `1.1` tag, and `workshop/thumbnail.png`, a square crop of `docs/images/trade-screen.png`. Add the full screenshot on the item's Steam page.
+2. Done: the `1.1` tag, and `workshop/thumbnail.png`, a square version of the user's own screenshot of a trade. Add the full screenshot on the item's Steam page.
 3. Done: `dotnet build src -c Release -p:Pack=true` makes a clean upload folder, `dist/QuasiTrade`.
 4. Done: the page text is in `workshop/description.txt`, in Steam's formatting.
-5. Done: a friends-only test item, titled "QuasiTrade [TESTING]". Add `-p:Testing=true` to the pack command for its folder, `dist/QuasiTrade_TESTING`. Its page text is `workshop/description-testing.txt`. Its item id is 3863979487. Update it with `mod_updateworkshopitem`, never by creating it again.
+5. Done: a friends-only test item, titled "QuasiTrade [TESTING]" until the mod was renamed. Add `-p:Testing=true` to the pack command for its folder, `dist/QuasiTrade_TESTING`. Its page text is `workshop/description-testing.txt`. Its item id is 3863979487. Update it with `mod_updateworkshopitem`, never by creating it again.
 6. Have a friend subscribe and run the F8 test.
 7. Once real trades work, launch with a new public item. We couldn't confirm that making an old item public puts it under "new". Both items keep the same `UniqueModName`, so a player subscribed to both only loads one.
 

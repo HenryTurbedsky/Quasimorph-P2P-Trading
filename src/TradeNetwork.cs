@@ -177,7 +177,7 @@ namespace QuasiTrade
                 if (message.Protocol != Message.CurrentProtocol)
                 {
                     if (!IsIgnored(friend) && _oldVersions.Add(friend))
-                        Invites.Tell(Invites.NameOf(friend) + " has a different version of QuasiTrade. You both need the same one.");
+                        Invites.Tell(Invites.NameOf(friend) + " has a different version of Trade with Players. You both need the same one.");
                     return;
                 }
                 Handle(friend, message);

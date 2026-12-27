@@ -1,4 +1,4 @@
-[h1]QuasiTrade[/h1]
+[h1]Trade with Players[/h1]
 A mod for trading items with other players, between your single-player games.
 
 [b]This is an early test version. Trading has hardly been tested between two players, and trade signals not at all.[/b] Items really change hands, so use a new save slot, not one you care about. You can also try it alone with a pretend friend.
@@ -26,7 +26,7 @@ Quest items can't be traded, and some special items can't yet. Don't close the g
 
 [h2]Try it alone[/h2]
 [olist]
-[*]Turn on TEST mode. With [url=https://github.com/Crynano/Mod-Configuration-Menu]Mod Configuration Menu[/url], which is optional, it's under MODS > QuasiTrade in the main menu. The [url=https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading#settings]project page[/url] explains how to do it without.
+[*]Turn on TEST mode. With [url=https://github.com/Crynano/Mod-Configuration-Menu]Mod Configuration Menu[/url], which is optional, it's under MODS > Trade with Players in the main menu. The [url=https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading#settings]project page[/url] explains how to do it without.
 [*]Load a save. On the main ship view, click Trade and select some items for trading.
 [*]Click Trade with a friend, then Pretend friend to invite them.
 [*]When they accept, click them again to trade.

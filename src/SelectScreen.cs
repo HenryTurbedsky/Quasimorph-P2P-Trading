@@ -22,7 +22,7 @@ namespace QuasiTrade
         /// <summary>Opens the page. Returns a message for the player, or null if it worked.</summary>
         public static string Open()
         {
-            if (!ItemGuard.Ready) return "Items for trade don't work with this version of the game. Look for a newer QuasiTrade.";
+            if (!ItemGuard.Ready) return "Items for trade don't work with this version of the game. Look for a newer version of Trade with Players.";
             try
             {
                 HubScreen.Build();

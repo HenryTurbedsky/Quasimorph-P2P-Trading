@@ -51,7 +51,7 @@ namespace QuasiTrade
                     "Needs TEST mode. Trades with pretend friends become real: you lose what you give, you get what they give, "
                         + "and stay that way the next time the game saves. So use a test save.");
                 MethodInfo onSaved = typeof(ModConfigMenuLink).GetMethod(nameof(Saved), BindingFlags.Static | BindingFlags.NonPublic);
-                register.Invoke(null, new object[] { "QuasiTrade", settings, Delegate.CreateDelegate(saved, onSaved) });
+                register.Invoke(null, new object[] { "Trade with Players", settings, Delegate.CreateDelegate(saved, onSaved) });
             }
             catch (Exception e)
             {
@@ -73,7 +73,7 @@ namespace QuasiTrade
             catch (Exception e)
             {
                 Debug.LogException(e);
-                message = "Couldn't save the QuasiTrade settings: " + e.Message;
+                message = "Couldn't save the Trade with Players settings: " + e.Message;
                 return false;
             }
         }
