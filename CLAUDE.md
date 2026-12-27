@@ -36,6 +36,7 @@ README.md has the roadmap and build commands. docs/game-notes.md has what we kno
 - The user wants no message line or hints under the friend list. What happened goes at the right of the friend's row.
 - Inviting several people is built with four pretend friends who answer differently. The user hasn't reported on it yet.
 - 0.2.1 adds "Show all friends", because Steam hides the game of friends with private game details. Inviting such a friend hasn't been tried. We don't quietly ask all friends whether they're playing, because that would tell on people who hide it.
+- 0.3.0 went out on 2026-12-26: on GitHub as a pre-release, and on the TESTING Workshop item (the user ran the update).
 - 0.3.0 adds the hub, items for trade, right-click Trade and the locks. The user has used the hub, selecting items and a pretend trade in the game. Not tried with a second player. README and Workshop texts describe it. The README's screenshot is still an old one.
 - Next: a two-player trade with new save slots.
 

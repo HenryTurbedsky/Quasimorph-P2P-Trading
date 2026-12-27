@@ -11,9 +11,7 @@ A mod for [Quasimorph](https://store.steampowered.com/app/2059170) that lets Ste
 
 ## Download
 
-**[Get the newest version here](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/releases)**. Under it, click the zip that starts with `QuasiTrade`.
-
-This page describes version 0.3.0. If the newest download is older, it doesn't have everything described here yet.
+**[Download QuasiTrade 0.3.0](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/releases/download/v0.3.0/QuasiTrade-0.3.0.zip)** or see [all versions](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/releases).
 
 You need Quasimorph 1.1 on Steam, on Windows. It isn't on the Steam Workshop yet.
 
