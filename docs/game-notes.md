@@ -121,7 +121,7 @@ Read in the code of 1.1.625 on 2026-12-26, and what we do about it isn't tried i
 
 ## Publishing to the Workshop
 
-A friends-only test item is up. The public one isn't made yet. The game's console uploads mods, using the Official Developer Console Mod. The official guide covers the steps.
+The mod is public, and there's an older friends-only test item. The game's console uploads mods, using the Official Developer Console Mod. The official guide covers the steps.
 
 What the commands do, from the game's code:
 
@@ -138,7 +138,6 @@ Plan:
 3. Done: `dotnet build src -c Release -p:Pack=true` makes a clean upload folder, `dist/QuasiTrade`.
 4. Done: the page text is in `workshop/description.txt`, in Steam's formatting.
 5. Done: a friends-only test item, titled "QuasiTrade [TESTING]" until the mod was renamed. Add `-p:Testing=true` to the pack command for its folder, `dist/QuasiTrade_TESTING`. Its page text is `workshop/description-testing.txt`. Its item id is 3863979487. Update it with `mod_updateworkshopitem`, never by creating it again.
-6. Have a friend subscribe and run the F8 test.
-7. Once real trades work, launch with a new public item. We couldn't confirm that making an old item public puts it under "new". Both items keep the same `UniqueModName`, so a player subscribed to both only loads one.
+6. Done: a new public item, id 3864182089. Both items keep the same `UniqueModName`, so a player subscribed to both only loads one.
 
 Open the console with the ` key at the main menu. Using it with a save loaded can turn off achievements for that save.

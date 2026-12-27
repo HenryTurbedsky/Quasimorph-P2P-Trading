@@ -25,8 +25,8 @@ namespace QuasiTrade
         /// <summary>Lets friends in a trade see our whole cargo, not just the items for trade, and ask for the rest.</summary>
         public static bool ShowEntireCargo { get; private set; }
 
-        /// <summary>Lets strangers trade with the player. Off by default, so rooms are private.</summary>
-        public static bool PublicRooms { get; private set; }
+        /// <summary>Allows trade signals, where strangers can trade with the player. They still have to join one themselves.</summary>
+        public static bool PublicRooms { get; private set; } = true;
 
         /// <summary>Refuses trades that aren't about even in value (FairTrade), in public rooms.</summary>
         public static bool FairInPublic { get; private set; } = true;

@@ -1,65 +1,27 @@
 [h1]Trade with Players[/h1]
-A mod for trading items with other players, between your single-player games.
+Trade items with other players, between your single-player games.
 
-[b]This is an early test version. Trading has hardly been tested between two players, and trade signals not at all.[/b] Items really change hands, so use a new save slot, not one you care about. You can also try it alone with a pretend friend.
+[b]This mod is still in development.[/b] Items really change hands, so please use a save you don't mind losing something in.
 
-[h2]What works now[/h2]
+[b]Found a bug? Please leave a comment below.[/b] Say what you were doing and what happened.
+
+[h2]What you can do[/h2]
 [list]
-[*]A Trade button above Spacecraft, with your ongoing trades and a list of your Steam friends
-[*]Choose up to 40 places' worth of items for trade. Friends see only those, and they're locked in your cargo so you can't use them by accident
-[*]A trade screen: click your items to offer them, or your friend's to pick what you want
-[*]Several trades at once, one with each person, and they stay open while you keep playing
-[*]If you accept a trade and then start a mission, it can still be made. You collect your items back on the ship
-[*]Trade signals: public places to meet other players and see what they have for trade. Off until you allow them
-[*]Only fair trades, on by default: you can't accept if the two sides differ by more than 20% in value. Turn it off to give gifts
+[*]Trade with Steam friends from a new Trade button above Spacecraft
+[*]Choose items for trade.
+[*]Click your items to offer them, or your friend's to pick what you want
+[*]Have several trades open at once, one with each person, and keep playing meanwhile
+[*]Accept a trade and go on a mission. If it's made while you're away, you collect your items back on the ship
+[*]Join trade signals: public places to meet other players and see what they have for trade
+[*]Only fair trades, on by default: you can't accept if the two sides differ by more than 20% in value
 [/list]
 
-[h2]Trade with a friend[/h2]
-[olist]
-[*]You both need the same version of this mod and of the game (0.4.0 can't trade with older versions), and to be Steam friends. Both load a save.
-[*]Click Trade above Spacecraft on the main ship view, then Select items for trading. Click the items you'd trade.
-[*]One of you clicks Trade with a friend, then the other's name.
-[*]The other's Trade button lights up. They click it, then your name, to open the trade. Then click their name to open it too.
-[*]Click items to offer them. When both of you press Accept, the items swap. Someone on a mission collects theirs back on the ship.
-[/olist]
-Quest items can't be traded, and some special items can't yet. Don't close the game while it says "Finishing...".
+[h2]Settings[/h2]
+Compatible with [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3469678797]Mod Configuration Menu (MCM)[/url], which is optional.
 
-[h2]Try it alone[/h2]
-[olist]
-[*]Turn on TEST mode. With [url=https://github.com/Crynano/Mod-Configuration-Menu]Mod Configuration Menu[/url], which is optional, it's under MODS > Trade with Players in the main menu. The [url=https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading#settings]project page[/url] explains how to do it without.
-[*]Load a save. On the main ship view, click Trade and select some items for trading.
-[*]Click Trade with a friend, then Pretend friend to invite them.
-[*]When they accept, click them again to trade.
-[/olist]
-No items change hands with a pretend friend, unless you turn on "Trade items with fake players". That really swaps items, so use a test save.
-
-[h2]Meet other players[/h2]
-[olist]
-[*]Turn on "Allow trade signals" in the mod's settings, then load a save.
-[*]Click Trade, then Trade signals. Join one from the list, type a friend's 4-digit frequency, or start your own.
-[*]Click a person to see their items. Click the items you'd like, then Invite to trade.
-[/olist]
-Anyone can join a signal. Right-click someone to ignore them.
-
-[h2]Help test the connection[/h2]
-[olist]
-[*]You and a Steam friend both subscribe and start the game through Steam.
-[*]Both press F8 at the main menu.
-[*]One of you clicks "Say hello to..." next to the other's name. CONNECTED means it worked.
-[/olist]
-
-[h2]What it sends[/h2]
-The mod uses Steam's own networking and has no server. Your friends get your invites, with your game version. The people you trade with get your items for trade, offers and requests, and only if you turn on "Show entire cargo to friends" the rest of your cargo too. People you have an invite, trade or signal with can see when you're on a mission.
-
-Trade signals are public and off by default. If you allow and join one, everyone in it can see your Steam name and picture, your top faction and all your items for trade, and they can invite you to trade. Anyone who searches can see a signal's frequency, labels and who started it. Everyone else is ignored.
-
-The F8 window sends a short hello when you click "Say hello to...". If you click "Test Steam on my own" there, it also opens a public Steam room for a few seconds to see if it can be found. Nobody can trade or send you anything through it.
-
-[h2]Code and problems[/h2]
-All the code is on [url=https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading]GitHub[/url], where you can also report problems.
-If you installed the mod by hand before, delete that folder, or the mod may run twice.
+[h2]What other players can see[/h2]
+The mod uses Steam's own networking and has no server. Your friends get your invites, with your game version. The people you trade with get your items for trade, and cargo.
+Trade signals are public. If you join one, everyone in it can see your Steam name and picture, your top faction and all your items for trade, and they can invite you to trade.
 
 [h2]Special thanks[/h2]
 [b]NBK_RedSpy[/b], for testing and advice.
-
-Needs Quasimorph 1.1. This is a fan project, not made or endorsed by Magnum Scriptum.

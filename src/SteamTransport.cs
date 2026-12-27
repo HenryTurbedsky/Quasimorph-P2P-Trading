@@ -54,12 +54,6 @@ namespace QuasiTrade
             }
         }
 
-        public void Close(ulong peer)
-        {
-            SteamNetworkingIdentity identity = IdentityOf(peer);
-            SteamNetworkingMessages.CloseSessionWithUser(ref identity);
-        }
-
         /// <summary>Call once per frame to collect new messages.</summary>
         public void Poll()
         {

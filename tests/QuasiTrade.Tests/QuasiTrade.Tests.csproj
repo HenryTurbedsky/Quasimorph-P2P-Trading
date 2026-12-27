@@ -6,9 +6,7 @@
   </PropertyGroup>
   <!-- Only the files that don't touch the game or Steam, so tests run anywhere. -->
   <ItemGroup>
-    <Compile Include="..\..\src\IPeerTransport.cs" />
     <Compile Include="..\..\src\Message.cs" />
-    <Compile Include="..\..\src\HelloSession.cs" />
     <Compile Include="..\..\src\HiddenItems.cs" />
     <Compile Include="..\..\src\PickupBook.cs" />
     <Compile Include="..\..\src\PlayerName.cs" />

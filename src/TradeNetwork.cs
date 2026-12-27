@@ -171,7 +171,7 @@ namespace QuasiTrade
         private static void OnReceived(ulong friend, byte[] data)
         {
             Message message;
-            if (friend == Me || !Message.TryParse(data, out message)) return; // HelloSession reports junk
+            if (friend == Me || !Message.TryParse(data, out message)) return;
             try
             {
                 if (message.Protocol != Message.CurrentProtocol)
@@ -195,9 +195,6 @@ namespace QuasiTrade
             bool aboutTrade = trade != null && message.Id == trade.Link.MyNumber;
             switch (message.Type)
             {
-                case MessageType.Hello:
-                case MessageType.HelloReply:
-                    return;
                 case MessageType.Invite:
                     // Strangers only while we're in a signal together, and not over and over.
                     if (!SteamFriendList.IsFriend(friend) && !(Signals.Has(friend) && _limits.AllowInvite(friend, Now))) return;

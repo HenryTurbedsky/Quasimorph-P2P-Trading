@@ -38,7 +38,7 @@ namespace QuasiTrade
                 add(nameof(Settings.ShowEntireCargo), Settings.ShowEntireCargo, false, "Trading", "Show entire cargo to friends",
                     "Off: friends you trade with only see your items for trade. On: they see your whole ship cargo "
                         + "and can ask for the rest too. You still decide what to give.");
-                add(nameof(Settings.PublicRooms), Settings.PublicRooms, false, "Trade signals", "Allow trade signals",
+                add(nameof(Settings.PublicRooms), Settings.PublicRooms, true, "Trade signals", "Allow trade signals",
                     "Trade signals are public. On: you can start, find and join them. Strangers in them can see your "
                         + "items for trade and invite you to trade.");
                 add(nameof(Settings.FairInPublic), Settings.FairInPublic, true, "Fair trades", "Only fair trades: in trade signals",

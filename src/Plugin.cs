@@ -17,7 +17,7 @@ namespace QuasiTrade
             MaterialGuard.TryInstall();
             _host = new GameObject("QuasiTrade");
             Object.DontDestroyOnLoad(_host);
-            _host.AddComponent<TestWindow>();
+            _host.AddComponent<SteamStart>();
             _host.AddComponent<TradeKeeper>();
         }
 

@@ -13,7 +13,7 @@ A mod for trading items with other players, between your single-player games.
 [*]A trade screen: click your items to offer them, or your friend's to pick what you want
 [*]Several trades at once, one with each person, and they stay open while you keep playing
 [*]If you accept a trade and then start a mission, it can still be made. You collect your items back on the ship
-[*]Trade signals: public places to meet other players and see what they have for trade. Off until you allow them
+[*]Trade signals: public places to meet other players and see what they have for trade
 [*]Only fair trades, on by default: you can't accept if the two sides differ by more than 20% in value. Turn it off to give gifts
 [/list]
 
@@ -38,25 +38,15 @@ No items change hands with a pretend friend, unless you turn on "Trade items wit
 
 [h2]Meet other players[/h2]
 [olist]
-[*]Turn on "Allow trade signals" in the mod's settings, then load a save.
-[*]Click Trade, then Trade signals. Join one from the list, type a friend's 4-digit frequency, or start your own.
+[*]Load a save. Click Trade, then Trade signals. Join one from the list, type a friend's 4-digit frequency, or start your own.
 [*]Click a person to see their items. Click the items you'd like, then Invite to trade.
 [/olist]
 Anyone can join a signal. Right-click someone to ignore them.
 
-[h2]Help test the connection[/h2]
-[olist]
-[*]You and a Steam friend both subscribe and start the game through Steam.
-[*]Both press F8 at the main menu.
-[*]One of you clicks "Say hello to..." next to the other's name. CONNECTED means it worked.
-[/olist]
-
 [h2]What it sends[/h2]
 The mod uses Steam's own networking and has no server. Your friends get your invites, with your game version. The people you trade with get your items for trade, offers and requests, and only if you turn on "Show entire cargo to friends" the rest of your cargo too. People you have an invite, trade or signal with can see when you're on a mission.
 
-Trade signals are public and off by default. If you allow and join one, everyone in it can see your Steam name and picture, your top faction and all your items for trade, and they can invite you to trade. Anyone who searches can see a signal's frequency, labels and who started it. Everyone else is ignored.
-
-The F8 window sends a short hello when you click "Say hello to...". If you click "Test Steam on my own" there, it also opens a public Steam room for a few seconds to see if it can be found. Nobody can trade or send you anything through it.
+Trade signals are public. If you join one, everyone in it can see your Steam name and picture, your top faction and all your items for trade, and they can invite you to trade. Anyone who searches can see a signal's frequency, labels and who started it. Everyone else is ignored.
 
 [h2]Code and problems[/h2]
 All the code is on [url=https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading]GitHub[/url], where you can also report problems.

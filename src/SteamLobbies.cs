@@ -7,7 +7,6 @@ namespace QuasiTrade
     /// <summary>
     /// The only file that uses Steam lobbies for trade signals. Passes on what Steam says and decides
     /// nothing. Everything read from a lobby was written by some other player, so don't trust it.
-    /// (SteamCheck makes a lobby of its own, only to test Steam.)
     /// </summary>
     internal sealed class SteamLobbies : IDisposable
     {

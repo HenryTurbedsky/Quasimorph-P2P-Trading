@@ -3,8 +3,7 @@ using System;
 namespace QuasiTrade
 {
     /// <summary>
-    /// Sends and receives raw messages. The game uses SteamTransport;
-    /// tests use a fake one, so the logic can be checked without Steam.
+    /// Sends and receives raw messages. SteamTransport is the only one so far.
     /// </summary>
     public interface IPeerTransport
     {
@@ -16,7 +15,5 @@ namespace QuasiTrade
 
         /// <summary>Returns null if the message was queued, or the reason it was not.</summary>
         string Send(ulong peer, byte[] data);
-
-        void Close(ulong peer);
     }
 }

@@ -11,22 +11,22 @@ A mod for [Quasimorph](https://store.steampowered.com/app/2059170) for trading i
 
 ## Download
 
-**[Download version 0.3.0](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/releases/download/v0.3.0/QuasiTrade-0.3.0.zip)** or see [all versions](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/releases).
+**[Subscribe on the Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3864182089)**, then restart the game. You need Quasimorph 1.1 on Steam, on Windows.
 
-It used to be called QuasiTrade, so its files and folders still have that name. Version 0.3.0 also still shows it in the game.
+The mod used to be called QuasiTrade, so its files and folders still have that name. If you had an older version, unsubscribe from it or delete its folder first.
 
-**This page describes 0.4.0, which isn't ready to download here yet.** It can't trade with 0.3.0, so you both need the same version. You can also [build it yourself](#build-it-yourself).
+The [downloads on GitHub](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/releases) are older test versions, which can't trade with the one on the Workshop.
 
-You need Quasimorph 1.1 on Steam, on Windows. It isn't public on the Steam Workshop yet.
+## Install by hand
 
-## Install
+Only needed without the Workshop.
 
-1. Download the zip and unzip it.
-2. Put the `QuasiTrade` folder in Quasimorph's mod folder:
+1. [Build the mod](#build-it-yourself).
+2. If the build didn't install it, put the `QuasiTrade` folder in Quasimorph's mod folder:
    ```
    %USERPROFILE%\AppData\LocalLow\Magnum Scriptum LTD\Quasimorph\LocalUserPresets
    ```
-3. Start the game and press **F8** at the main menu. If a window opens and says "Ready", it's working.
+3. Start the game and load a save. If there's a **Trade** button above Spacecraft on the main ship view, it's working.
 
 **Can't find the mod folder?** Windows hides it. Copy the line above into the address bar of any File Explorer window. If Windows says it doesn't exist, leave off `\LocalUserPresets`, then make a folder with that name there.
 
@@ -59,15 +59,13 @@ You both need the same version of the mod and of the game, and to be Steam frien
 
 Changing an offer takes back both accepts. Leaving the screen doesn't. By default you can't accept if the two sides differ by more than 20% in value, so turn off `FairInPrivate` to give gifts. Quest items can't be traded, and neither can items the other game couldn't copy exactly. The mod tells you when that's so.
 
-To check your own items first, load a save, press **F8** and click **Check which of my items can be traded**. It moves nothing.
-
 **Don't close the game while it says "Finishing..."**. That normally takes less than a second. If one game closes right then, one of you could end up with too much or too little. The mod doesn't save the game itself, but remembers a trade until your game has saved it. Every trade is written down in `trades.txt`, next to the [settings file](#settings).
 
 ## Meet other players
 
 Trade signals are public places where players see each other's items for trade. Trades are still between two people.
 
-1. Turn on **Allow trade signals** (see [Settings](#settings)) and load a save.
+1. Load a save.
 2. Click **Trade**, then **Trade signals**. Join one from the list, type a 4-digit frequency, or start your own.
 3. Click a person to see their items. Click the items you'd like, then **Invite to trade**.
 
@@ -92,20 +90,6 @@ Press **Back** to keep playing. The trade stays open, and the Trade button light
 | Green frame and arrows | In your cargo: for trade, so it's locked. In a trade: offered. |
 | Yellow frame and hand | Asked for |
 
-## Test Steam on your own
-
-Press **F8** and click **Test Steam on my own**. It checks Steam's network, sends a message to yourself, and makes a public room for a few seconds to see if it can be found. It can't show that you can reach a friend.
-
-## Test the connection with a friend
-
-If inviting doesn't work, try this. It only checks that two games can reach each other through Steam. It sends no items.
-
-1. Both of you install the same version of the mod and start the game through Steam. You need to be Steam friends, and neither of you can be set to Invisible or Offline.
-2. Both press **F8** at the main menu. Your friend's name should show up within a few seconds.
-3. One of you clicks **Say hello to...** next to the other's name. **CONNECTED** means it worked.
-
-This has only been tried once between two players, so [tell us how it went](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/issues), even if it worked.
-
 ## Settings
 
 With [Mod Configuration Menu](https://github.com/Crynano/Mod-Configuration-Menu), which is optional, they're under **MODS > Trade with Players** in the main menu.
@@ -121,7 +105,7 @@ Without it, start the game once with the mod, close it, then edit this file:
 | `ShowEntireCargo` | off | Friends you trade with can see your whole cargo, not just your items for trade, and ask for the rest |
 | `FairInPrivate` | on | Refuses trades with friends where the two sides differ in value by more than 20% |
 | `FairInPublic` | on | The same in trade signals. You also only see and start signals for fair trades |
-| `PublicRooms` | off | Allows trade signals. Strangers in them can see your items for trade and invite you |
+| `PublicRooms` | on | Allows trade signals. Strangers in them can see your items for trade and invite you |
 | `TestMode` | off | Adds the pretend friends |
 | `SwapWithPretendFriends` | off | Needs `TestMode`. Trades with pretend friends really swap items, so use a test save. |
 
@@ -130,16 +114,13 @@ Without it, start the game once with the mod, close it, then edit this file:
 - **The mod doesn't load:** check that it's on in the game's mod list, then restart the game.
 - **"No answer yet" after an invite:** your friend's game didn't get it, or they have another version of the mod.
 - **Your friend isn't in the list:** some people hide which game they play. Click **Show all friends** and invite them anyway. Otherwise check that you're both online in Steam and started the game through Steam.
-- **"No answer":** try once more. The first connection can be slow.
 - **Anything else:** [open an issue](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/issues) with the lines starting with `[QuasiTrade]` from `Player.log`. It's in the `Quasimorph` folder that holds the mod folder. The game replaces that file each time it starts.
 
 ## What it sends
 
 The mod uses Steam's own networking and has no server. Your friends get your invites, with your game version. The people you trade with get your items for trade, offers and requests, and only if you turn on `ShowEntireCargo` the rest of your cargo too. People you have an invite, trade or signal with can see when you're on a mission.
 
-Trade signals are public and off by default. If you allow and join one, everyone in it can see your Steam name and picture, your top faction and all your items for trade, and they can invite you to trade. Anyone who searches can see a signal's frequency, labels and who started it. Everyone else is ignored.
-
-The F8 window sends a short hello when you click **Say hello to...**. If you click **Test Steam on my own** there, it also opens a public Steam room for a few seconds to see if it can be found. Nobody can trade or send you anything through it.
+Trade signals are public. If you join one, everyone in it can see your Steam name and picture, your top faction and all your items for trade, and they can invite you to trade. Anyone who searches can see a signal's frequency, labels and who started it. Everyone else is ignored.
 
 ## Roadmap
 
@@ -151,7 +132,7 @@ The F8 window sends a short hello when you click **Say hello to...**. If you cli
 - [x] Several trades open at once
 - [ ] Modified items
 - [ ] Trade signals, to meet other players (written, needs a test with two players)
-- [ ] Steam Workshop release
+- [x] Steam Workshop release
 
 ## Build it yourself
 

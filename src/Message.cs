@@ -5,8 +5,7 @@ namespace QuasiTrade
 {
     public enum MessageType : byte
     {
-        Hello = 1,
-        HelloReply = 2,
+        // 1 and 2 were a connection test, up to 0.4.0.
 
         // Invites. The game version goes along, because items differ between versions.
         Invite = 10,
