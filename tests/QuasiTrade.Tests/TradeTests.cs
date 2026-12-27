@@ -39,8 +39,6 @@ namespace QuasiTrade.Tests
                 {
                     Program.Check(Message.TryParse(data, out Message message), "couldn't read " + type);
                     if (!Other.Vanished) Other.Link.Receive(message);
-                    else if (type == MessageType.AskOutcome) // like TradeNetwork.AnswerFromRecords
-                        Other.Send(Other.Swaps > 0 ? MessageType.Commit : MessageType.Abort, Link.MyNumber, body);
                 });
             }
 
@@ -63,8 +61,6 @@ namespace QuasiTrade.Tests
             public void TheyAskedFor(List<uint> keys) { }
             public void TheyShowed(int tab, int tabs, List<StackInfo> stacks) { }
             public void TheyHidCargo() { }
-            public bool Away; // on a mission
-            public bool CanStartSwap => !Away && !Other.Away;
             public bool CanMoveItems => !Dragging;
             public string PrepareSwap() => Problem ?? Check();
 
@@ -74,11 +70,10 @@ namespace QuasiTrade.Tests
                 OnCalledOff();
             }
 
-            public void AfterSwap() { }
-
             public void Swap(string tradeId)
             {
-                Program.Check(!Dragging, "moved items during a drag");
+                // Quitting while holding an item is fine: then the trade is collected later (Pickups).
+                Program.Check(!Dragging || Link.Quiet, "moved items during a drag");
                 Swaps++;
                 OnSwap();
                 Gave = Text(Mine);
@@ -184,23 +179,6 @@ namespace QuasiTrade.Tests
             world.BothAccept();
             world.Run(2);
             world.CheckSwapped();
-        }
-
-        private static void MissionHoldsSwap()
-        {
-            for (int run = 0; run < 2; run++)
-            {
-                var world = new TradeWorld().WithOffers();
-                Side away = run == 0 ? world.Host : world.Guest;
-                away.Away = true;
-                world.BothAccept();
-                world.Run(120);
-                Check(world.Host.Swaps + world.Guest.Swaps == 0, "swapped during a mission");
-                Check(world.Host.Link.Deal.Agreed && world.Guest.Link.Deal.Agreed, "the accepts didn't stay");
-                away.Away = false;
-                world.Run(3);
-                world.CheckSwapped();
-            }
         }
 
         private static void OneSideStartsFirst()
@@ -333,29 +311,62 @@ namespace QuasiTrade.Tests
 
         private static void GoneDuringSwap()
         {
-            // The host's Commit is lost with the connection: the guest must wait for the answer.
+            // The host made the trade, but its answer never arrives. The guest soon makes it too.
             var world = new TradeWorld().WithOffers();
             world.Lose = type => type == MessageType.Commit;
             world.BothAccept();
             world.Run(2);
             world.Lose = type => true;
-            world.Run(200);
-            Check(world.Host.Swaps == 1 && !world.Guest.Vanished && world.Guest.Link.Deal.Locked, "the guest didn't wait");
-            world.Lose = type => false;
-            world.Run(5);
+            world.Run(12);
             world.CheckSwapped();
 
-            // The host never hears that the guest is ready, gives up and closes. Then the guest may too.
+            // The host never hears that the guest is ready. The guest isn't left waiting, and both can go on.
             world = new TradeWorld().WithOffers();
             world.Lose = type => type == MessageType.Prepared || type == MessageType.AskOutcome;
             world.BothAccept();
             world.Run(2);
             world.Lose = type => true;
             world.Run(60);
-            Check(world.Host.Vanished && !world.Guest.Vanished && world.Guest.Link.Deal.Locked, "the wrong one closed");
-            world.Lose = type => false;
+            Check(world.Guest.Swaps == 1 && world.Host.Swaps == 0 && world.Host.Vanished, "the guest had to wait");
+            Check(!world.Guest.Link.Deal.Locked && !world.Host.Link.Deal.Locked, "stuck");
+        }
+
+        private static void ClosingAfterYes()
+        {
+            // The guest said yes for good and closes the game. The trade must not be lost for them.
+            var world = new TradeWorld().WithOffers();
+            world.Lose = type => type == MessageType.Commit;
+            world.BothAccept();
+            world.Run(2);
+            Check(world.Guest.Link.InDoubt, "the guest should be waiting");
+            world.Guest.Link.Abandon();
+            world.CheckSwapped();
+
+            // The host makes the trade and closes, so its goodbye is all the guest hears.
+            world = new TradeWorld().WithOffers();
+            world.Lose = type => type == MessageType.Commit;
+            world.BothAccept();
+            world.Run(2);
+            world.Host.Link.End();
+            world.Host.Off = true;
+            world.Run(1);
+            world.CheckSwapped();
+        }
+
+        private static void SlowDragIsNotGone()
+        {
+            // The host is still there, only holding an item. The guest waits, so both trade or neither does.
+            var world = new TradeWorld().WithOffers();
+            world.Host.Dragging = false;
+            world.BothAccept();
+            world.Host.Link.Tick();
+            world.Host.Dragging = true;
+            world.Run(100);
+            Check(world.Host.Swaps + world.Guest.Swaps == 0, "didn't wait");
+            world.Host.Problem = "an item is gone";
+            world.Host.Dragging = false;
             world.Run(5);
-            Check(world.Host.Swaps + world.Guest.Swaps == 0 && !world.Guest.Link.Deal.Locked, "swapped, or stuck");
+            world.CheckNothingHappened();
         }
 
         private static void QuitDuringSwap()
@@ -376,7 +387,7 @@ namespace QuasiTrade.Tests
 
         private static void ConnectionFuzz()
         {
-            int swapped = 0, closed = 0;
+            int swapped = 0, closed = 0, alone = 0;
             for (int seed = 0; seed < 4000; seed++)
             {
                 var random = new Random(seed);
@@ -392,12 +403,15 @@ namespace QuasiTrade.Tests
                 world.Run(random.Next(70));
                 world.Lose = type => false;
                 world.Run(60);
-                Check(world.Host.Swaps == world.Guest.Swaps && world.Host.Swaps <= 1, "only one swapped, seed " + seed);
+                Check(world.Host.Swaps <= 1 && world.Guest.Swaps <= 1, "swapped twice, seed " + seed);
+                if (world.Host.Swaps != world.Guest.Swaps) alone++;
+                else if (world.Host.Swaps == 1) world.CheckSwapped();
                 foreach (Side side in new[] { world.Host, world.Guest })
-                    Check(side.Vanished || !side.Link.Deal.Locked, "stuck, seed " + seed);
+                    Check(!side.Link.Deal.Locked, "stuck, seed " + seed);
                 if (world.Host.Swaps == 1) swapped++;
                 if (world.Host.Vanished || world.Guest.Vanished) closed++;
             }
+            Check(alone < 1000, "one side alone " + alone + " times");
             Check(swapped > 200 && closed > 200, "the test should see both, swapped " + swapped + ", closed " + closed);
         }
 
@@ -425,7 +439,7 @@ namespace QuasiTrade.Tests
                     }
                     world.Run(random.Next(4) * 0.5);
                     Check(world.Host.Swaps <= 1 && world.Guest.Swaps <= 1, "swapped twice, seed " + seed);
-                    Check(world.Guest.Swaps <= world.Host.Swaps, "the guest went first, seed " + seed);
+                    if (loss == 0) Check(world.Guest.Swaps <= world.Host.Swaps, "the guest went first, seed " + seed);
                 }
                 // The connection comes back and the players let go of the mouse.
                 world.Lose = type => false;
@@ -439,7 +453,8 @@ namespace QuasiTrade.Tests
                 Check(!world.Host.Link.Deal.Locked && !world.Guest.Link.Deal.Locked, "stuck, seed " + seed);
                 if (world.Host.Swaps + world.Guest.Swaps > 0)
                 {
-                    world.CheckSwapped();
+                    // With a bad connection one side may trade alone. Never with a good one.
+                    if (loss == 0) world.CheckSwapped();
                     swapped++;
                 }
             }

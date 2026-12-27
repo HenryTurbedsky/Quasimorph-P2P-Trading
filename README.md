@@ -103,7 +103,7 @@ Without it, start the game once with the mod, close it, then edit this file:
 | Setting | Default | What it does |
 |---|---|---|
 | `ShowEntireCargo` | off | Friends you trade with can see your whole cargo, not just your items for trade, and ask for the rest |
-| `FairInPrivate` | off | Refuses trades with friends where the two sides differ in value by more than 20% |
+| `FairInPrivate` | on | Refuses trades with friends where the two sides differ in value by more than 20% |
 | `FairInPublic` | on | The same for public rooms, which aren't built yet |
 | `PublicRooms` | off | Allows public rooms, which aren't built yet |
 | `TestMode` | off | Adds the pretend friends |

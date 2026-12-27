@@ -226,6 +226,7 @@ namespace QuasiTrade
 
         private void ItemClicked(ItemSlot slot)
         {
+            if (IsUs(_chosen)) return; // nothing to ask ourselves for
             StackInfo stack;
             if (slot == null || slot.Item == null || !Signals.Has(_chosen) || !_byPicture.TryGetValue(slot.Item, out stack)) return;
             if (Invites.StateOf(_chosen) == InviteState.Waiting)

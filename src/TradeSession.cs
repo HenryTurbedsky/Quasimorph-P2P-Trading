@@ -11,7 +11,7 @@ namespace QuasiTrade
     /// person, even with the same items: the first to finish gets them. Trades live apart from the trade
     /// screen, so the player can close the screen, play on and come back. They aren't saved: they end
     /// when the game closes or loads another save, and offered items never leave the cargo before the swap.
-    /// Nothing in this file may move an item. Only RemoteTrade.Swap does, after both games agreed.
+    /// Nothing in this file may move an item. Only Pickups does, after both players accepted.
     /// </summary>
     internal sealed partial class TradeSession
     {
@@ -41,7 +41,10 @@ namespace QuasiTrade
             return _open.Find(trade => trade.FriendId == friend);
         }
 
-        public bool IsOpen { get { return _open.Contains(this); } }
+        public bool IsOpen { get { return IsResult || _open.Contains(this); } }
+
+        /// <summary>Only to show a trade that was collected later. Not in the list of open trades.</summary>
+        public readonly bool IsResult;
 
         public readonly ulong FriendId;
         /// <summary>Not kept, because Steam may only learn a stranger's name later.</summary>
@@ -55,6 +58,7 @@ namespace QuasiTrade
         public readonly TradeRequests<Item> TheyAsked = new TradeRequests<Item>();
         public readonly TradeDeal Deal;
 
+        private readonly int _slot, _minutesPlayed; // of the save it belongs to
         private readonly TradeRoom _room; // whose rules count
         private readonly bool _isFriend; // or a stranger from a trade signal
         private readonly Dictionary<Item, int> _conditions = new Dictionary<Item, int>();
@@ -85,6 +89,9 @@ namespace QuasiTrade
         {
             FriendId = friend;
             MyCargo = cargo;
+            var metadata = UI.Resolve<SavedGameMetadata>();
+            _slot = metadata.Slot;
+            _minutesPlayed = (int)metadata.Played.TotalMinutes;
             _room = Invites.RoomOf(friend);
             _isFriend = PretendFriends.Has(friend) || SteamFriendList.IsFriend(friend);
             TheyAsked.Share(true); // they can always pick from our items for trade
@@ -107,6 +114,35 @@ namespace QuasiTrade
             PickWanted();
         }
 
+        private TradeSession(MagnumCargo cargo, Pickup made)
+        {
+            IsResult = Swapped = true;
+            FriendId = made.Friend;
+            MyCargo = cargo;
+            FriendCargo = CargoCopy.OneTab(cargo);
+            foreach (GivenStack given in made.Gave) AddPicture(MyOffer, given.Stack, given.Count);
+            foreach (OfferedStack got in made.Got) AddPicture(TheirOffer, got.Stack, got.Offered);
+            Deal = new TradeDeal();
+            Deal.ChangeMine(false);
+            Deal.AcceptMine();
+            Deal.AcceptTheirs(Deal.MyRevision, Deal.TheirRevision);
+            Deal.Finish();
+            Say(PretendFriends.Has(made.Friend) ? (Pickups.LastProblem == null
+                ? "Test trade complete, and your cargo is exactly right." : "Test trade went WRONG. " + Pickups.LastProblem) : "");
+        }
+
+        private static void AddPicture(TradeOffer<Item> offer, StackInfo stack, int count)
+        {
+            Item picture = StackCodec.Build(stack, count);
+            if (picture != null) offer.Add(picture, count, count);
+        }
+
+        /// <summary>For the screen, after the player collected a trade that was made earlier.</summary>
+        public static TradeSession ResultOf(MagnumCargo cargo, Pickup made)
+        {
+            return new TradeSession(cargo, made);
+        }
+
         public static TradeSession Start(MagnumCargo cargo, ulong friend)
         {
             TradeSession before = With(friend); // the one we just finished
@@ -119,7 +155,7 @@ namespace QuasiTrade
 
         public void End()
         {
-            if (!IsOpen) return;
+            if (IsResult || !IsOpen) return;
             Close();
             if (Link == null) return;
             Link.Abandon();
@@ -139,11 +175,8 @@ namespace QuasiTrade
             AnyVersion++;
         }
 
-        /// <summary>
-        /// The items are being swapped, so nothing can change now. After a minute without an answer
-        /// the player may still end the trade.
-        /// </summary>
-        public bool Busy { get { return Deal.Locked && (Link == null || !Link.StuckInDoubt); } }
+        /// <summary>The trade is being made, so nothing can change now. Never for long.</summary>
+        public bool Busy { get { return Deal.Locked; } }
 
         private bool CantChange()
         {
@@ -173,6 +206,13 @@ namespace QuasiTrade
                 return;
             }
             if (Deal.Locked) return;
+            if (IsResult)
+            {
+                // Like closing any made trade, unless they already started the next one.
+                if (With(FriendId) == null && !TradeNetwork.IsWaitingForUs(FriendId) && Invites.StateOf(FriendId) == InviteState.Ready)
+                    Invites.Cancel(FriendId);
+                return;
+            }
             bool nothingYet = MyOffer.Empty && TheirOffer.Empty && IAsked.Count == 0 && TheyAsked.Count == 0;
             if (IsOpen && Deal.Done)
             {
@@ -203,7 +243,8 @@ namespace QuasiTrade
             if (Deal.Done || Deal.Locked || !IsOpen) return;
             FollowSharingSetting();
             FollowCargoChanges();
-            if (Link != null || Viewing || Deal.TheyAccepted || !TradeKeeper.OnShip || Time.unscaledTime < _pretendActsAt) return;
+            if (Link != null || Viewing || Deal.TheyAccepted || Time.unscaledTime < _pretendActsAt) return;
+            if (!TradeKeeper.OnShip && !(SwapsWithPretend && Deal.IAccepted)) return; // on a mission it can only accept
             _pretendActsAt = Time.unscaledTime + PretendActsAfterSeconds;
             if (TheirOffer.Empty || IAsked.Count > 0) FriendChanges();
             else FriendAccepts();
@@ -334,7 +375,7 @@ namespace QuasiTrade
             bool hadAccept = Deal.IAccepted || Deal.TheyAccepted;
             Deal.ChangeMine(MyOffer.Empty);
             _conditions.Clear();
-            foreach (Item item in MyOffer.Items) _conditions[item] = ConditionOf(item);
+            foreach (Item item in MyOffer.Items) _conditions[item] = ConditionOf(item, false);
             SendMyOffer();
             Say(hadAccept ? change + " Both must accept again." : change);
         }
@@ -362,7 +403,7 @@ namespace QuasiTrade
             foreach (Item item in MyOffer.Items)
             {
                 int before;
-                changed |= !_conditions.TryGetValue(item, out before) || before != ConditionOf(item);
+                changed |= !_conditions.TryGetValue(item, out before) || before != ConditionOf(item, false);
             }
             return changed;
         }
@@ -385,8 +426,11 @@ namespace QuasiTrade
             return storage != null && (storage == cargo.FridgeStorage || cargo.ShipCargo.Contains(storage));
         }
 
-        /// <summary>Changes when an item is damaged, repaired, loaded, unloaded or partly used, and each day it gets older.</summary>
-        public static int ConditionOf(Item item)
+        /// <summary>
+        /// Changes when an item is damaged, repaired, loaded, unloaded or partly used. With age also each
+        /// day it gets older, which is for pictures: that's no reason to take back anyone's accept.
+        /// </summary>
+        public static int ConditionOf(Item item, bool age = true)
         {
             var wear = item.Comp<BreakableItemComponent>();
             var weapon = item.Comp<WeaponComponent>();
@@ -394,7 +438,7 @@ namespace QuasiTrade
             return HashCode.Combine(
                 wear == null ? 0 : wear.CurrentPercent, wear == null ? 0 : wear.MaxPenaltyPercent,
                 weapon == null ? 0 : weapon.CurrentAmmo, weapon == null || weapon.CurrentAmmoType == null ? "" : weapon.CurrentAmmoType.Id,
-                uses == null ? 0 : uses.CurrentUsageValue, DaysLeft(item));
+                uses == null ? 0 : uses.CurrentUsageValue, age ? DaysLeft(item) : 0);
         }
 
         private static int DaysLeft(Item item)
@@ -406,7 +450,7 @@ namespace QuasiTrade
 
         private static bool IsTradable(Item item)
         {
-            return !item.Locked && !ItemInteractionSystem.IsQuestItem(item);
+            return !item.Locked && !item.IsModifiedItem && !ItemInteractionSystem.IsQuestItem(item) && !Pickups.IsGiven(item);
         }
 
         private static List<Item> Tradable(MagnumCargo cargo)

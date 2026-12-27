@@ -76,7 +76,7 @@ namespace QuasiTrade
             _labels = new SignalLabels();
             _page = 0;
             _notice = null;
-            _fair = false;
+            _fair = true;
             _field.Frequency.Set(Settings.LastFrequency);
             if (!_field.Frequency.Complete) NewFrequency();
             else Draw();

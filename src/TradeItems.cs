@@ -46,7 +46,7 @@ namespace QuasiTrade
         /// <summary>For trade, or in an open offer. Then nothing else may use it.</summary>
         public static bool IsLocked(Item item)
         {
-            return item != null && (_items.Contains(item) || TradeSession.IsReserved(item));
+            return item != null && (_items.Contains(item) || TradeSession.IsReserved(item) || Pickups.IsGiven(item));
         }
 
         /// <summary>Is this in the player's cargo, so it could be put up for trade?</summary>
@@ -64,13 +64,14 @@ namespace QuasiTrade
         /// <summary>May it be moved around the cargo? Everything can, except during the swap.</summary>
         public static bool CanMove(Item item)
         {
-            return !TradeSession.IsSwapping(item);
+            return !TradeSession.IsSwapping(item) && !Pickups.IsGiven(item);
         }
 
         /// <summary>Returns a problem for the player, or null if it worked.</summary>
         public static string Add(Item item)
         {
             if (_items.Contains(item)) return null;
+            if (Pickups.IsGiven(item)) return Pickups.WhyGiven(item);
             if (!IsOurs(item)) return "Only items in your ship cargo can be traded.";
             string problem = StackCodec.WhyNot(item, item.StackCount);
             if (problem != null) return problem;
@@ -114,7 +115,7 @@ namespace QuasiTrade
 
             // Traded, used up by the game, or gone some other way.
             foreach (Item item in _items.Items)
-                if (!TradeSession.IsIn(_cargo, item) && _items.Remove(item)) Changed();
+                if ((!TradeSession.IsIn(_cargo, item) || Pickups.IsGiven(item)) && _items.Remove(item)) Changed();
             if (Time.unscaledTime >= _nextLook)
             {
                 _nextLook = Time.unscaledTime + LookEverySeconds;
@@ -211,7 +212,7 @@ namespace QuasiTrade
 
         private static bool Free(Item item)
         {
-            return !_items.Contains(item) && !ItemInteractionSystem.IsQuestItem(item);
+            return !_items.Contains(item) && !item.IsModifiedItem && !ItemInteractionSystem.IsQuestItem(item);
         }
     }
 }

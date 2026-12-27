@@ -7,7 +7,7 @@ namespace QuasiTrade
     /// <summary>
     /// Sends invites and trade messages to real friends, and passes on what arrives: to the
     /// invites, or to the open trade with that player. Decides who may contact the player at all: Steam
-    /// friends, people in the same trade signal, and people they already had a trade with.
+    /// friends, people in the same trade signal, and people they had an invite or trade with.
     /// </summary>
     internal static class TradeNetwork
     {
@@ -32,13 +32,10 @@ namespace QuasiTrade
 
         // ---- Who may contact us ----
 
-        /// <summary>
-        /// May this player connect? Someone we traded with must always be able to ask what happened to
-        /// that trade, even after a restart, or they could be stuck in it.
-        /// </summary>
+        /// <summary>May this player connect?</summary>
         public static bool MayConnect(ulong peer)
         {
-            return peer == Me || SteamFriendList.IsFriend(peer) || Signals.Has(peer) || _met.Contains(peer) || TradeRecords.Mentions(peer);
+            return peer == Me || SteamFriendList.IsFriend(peer) || Signals.Has(peer) || _met.Contains(peer);
         }
 
         /// <summary>Counts each message from a stranger, so ask this once for each.</summary>
@@ -193,7 +190,7 @@ namespace QuasiTrade
 
         private static void Handle(ulong friend, Message message)
         {
-            if (IsIgnored(friend) && message.Type != MessageType.AskOutcome) return;
+            if (IsIgnored(friend)) return;
             TradeSession trade = TradeWith(friend);
             bool aboutTrade = trade != null && message.Id == trade.Link.MyNumber;
             switch (message.Type)
@@ -216,8 +213,14 @@ namespace QuasiTrade
 
                 case MessageType.Open:
                     _told.Remove(friend); // they may have missed it
-                    if (trade != null && !trade.Deal.Done) trade.Link.Receive(message);
-                    else if (trade == null && Invites.StateOf(friend) == InviteState.Ready && TradeKeeper.Cargo != null)
+                    if (trade != null && !trade.Deal.Done)
+                    {
+                        trade.Link.Receive(message);
+                        trade = TradeWith(friend);
+                        if (trade != null && !trade.Deal.Done) return;
+                        // That finished our trade, so this is about the next one.
+                    }
+                    if (trade == null && Invites.StateOf(friend) == InviteState.Ready && TradeKeeper.Cargo != null)
                     {
                         // We both said yes, so our side can start without its screen. Then they see our items right away.
                         TradeSession.Start(TradeKeeper.Cargo, friend).Link.Receive(message);
@@ -245,32 +248,16 @@ namespace QuasiTrade
                     else if (trade == null)
                     {
                         _waiting.Remove(friend);
-                        Invites.TheyCancelled(friend);
+                        // They only closed the trade we made. Ours is waiting to be collected.
+                        if (Pickups.With(friend) != null) Invites.Forget(friend);
+                        else Invites.TheyCancelled(friend);
                     }
-                    return;
-
-                case MessageType.AskOutcome:
-                    if (aboutTrade) trade.Link.Receive(message);
-                    else AnswerFromRecords(friend, message);
                     return;
 
                 default:
                     if (trade != null) trade.Link.Receive(message);
                     return;
             }
-        }
-
-        /// <summary>
-        /// The other game was ready to swap and didn't hear what we did, and our side of that trade
-        /// is closed. If it isn't in our records, we didn't swap, and never will.
-        /// </summary>
-        private static void AnswerFromRecords(ulong friend, Message message)
-        {
-            int attempt;
-            ulong theirNumber;
-            if (!TradeLink.ReadAttempt(message.Body, out attempt, out theirNumber)) return;
-            bool made = TradeRecords.Contains(TradeLink.IdOf(message.Id, theirNumber));
-            Send(friend, made ? MessageType.Commit : MessageType.Abort, theirNumber, TradeLink.AttemptBody(attempt, message.Id));
         }
     }
 }

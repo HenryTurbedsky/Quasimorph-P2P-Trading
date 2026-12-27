@@ -17,7 +17,7 @@ namespace QuasiTrade
         public static bool TestMode { get; private set; }
 
         /// <summary>
-        /// For testing: trades with pretend friends really swap items and save, like with a real
+        /// For testing: trades with pretend friends really swap items, like with a real
         /// friend. Only counts in TEST mode.
         /// </summary>
         public static bool SwapWithPretendFriends { get; private set; }
@@ -31,8 +31,8 @@ namespace QuasiTrade
         /// <summary>Refuses trades that aren't about even in value (FairTrade), in public rooms.</summary>
         public static bool FairInPublic { get; private set; } = true;
 
-        /// <summary>The same for private rooms. Off by default, so friends can give gifts.</summary>
-        public static bool FairInPrivate { get; private set; }
+        /// <summary>The same for trades with friends. Turning it off allows gifts.</summary>
+        public static bool FairInPrivate { get; private set; } = true;
 
         /// <summary>The last trade signal the player started, so they can easily return to it. Not in the menu.</summary>
         public static string LastFrequency { get; private set; } = "";

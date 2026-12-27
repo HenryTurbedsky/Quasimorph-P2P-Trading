@@ -120,6 +120,7 @@ namespace QuasiTrade
                 MagnumCargo cargo = Cargo;
                 if (_inMenu && (TradeSession.Any || Invites.Any || Signals.Active)) CloseEverything();
                 TradeNetwork.TellStatus(OnMission);
+                if (playing) FollowPickups(cargo);
                 if (playing) TradeItems.Tick(cargo);
                 foreach (TradeSession trade in TradeSession.All) Follow(trade, cargo);
                 if (Invites.Any) Invites.Tick(cargo);
@@ -131,6 +132,19 @@ namespace QuasiTrade
                 TradeSession.EndAll(); // better no trade than one that doesn't follow the cargo
                 Invites.Clear();
                 Signals.Leave();
+            }
+        }
+
+        /// <summary>A problem with an earlier trade must not end the open ones.</summary>
+        private static void FollowPickups(MagnumCargo cargo)
+        {
+            try
+            {
+                Pickups.Tick(cargo);
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
             }
         }
 

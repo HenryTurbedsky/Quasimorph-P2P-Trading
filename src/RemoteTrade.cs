@@ -8,9 +8,9 @@ using Item = MGSC.BasePickupItem;
 namespace QuasiTrade
 {
     /// <summary>
-    /// The part of a trade that's for real friends: showing each other cargo and offers, and the
-    /// one place in the mod where items change hands (Swap). A setting for testing lets pretend
-    /// friends use that too.
+    /// The part of a trade that's for real friends: showing each other cargo and offers, and making
+    /// the trade when both accepted. The items themselves move in Pickups. A setting for testing lets
+    /// pretend friends use that too.
     /// </summary>
     internal sealed partial class TradeSession : ITradeSide
     {
@@ -27,7 +27,6 @@ namespace QuasiTrade
         private readonly Dictionary<uint, KnownStack> _known = new Dictionary<uint, KnownStack>(); // theirs
         private readonly Dictionary<int, int> _shownTabs = new Dictionary<int, int>();
         private List<OfferedStack> _theirStacks = new List<OfferedStack>();
-        private List<Item> _incoming;
         private string _theirProblem;
         private bool _cargoChanged, _wasJoined, _wasQuiet;
         private float _nextShow;
@@ -38,7 +37,7 @@ namespace QuasiTrade
         /// <summary>Goes up when items changed hands, so cargo screens know to redraw.</summary>
         public static int Swaps { get; private set; }
 
-        /// <summary>Items really changed hands. False in a practice trade.</summary>
+        /// <summary>The trade was really made. False in a practice trade.</summary>
         public bool Swapped { get; private set; }
 
         /// <summary>Null in a trade with a pretend friend.</summary>
@@ -64,9 +63,7 @@ namespace QuasiTrade
             {
                 _wasQuiet = Link.Quiet;
                 Say(!_wasQuiet ? FriendName + " is back."
-                    : "Lost contact with " + FriendName + ". " + (Link.InDoubt
-                        ? "This waits until their game says if the items changed hands."
-                        : "The trade closes soon if they don't come back."));
+                    : "Lost contact with " + FriendName + ". The trade closes soon if they don't come back.");
             }
             if (Link.Joined && !Deal.Locked && Time.unscaledTime >= _nextShow) ShowMyCargo();
         }
@@ -160,7 +157,8 @@ namespace QuasiTrade
         {
             if (Deal.Done) return;
             Say(FriendName + (!started ? " is back on their ship."
-                : Deal.Agreed ? " started a mission. The trade finishes when they're back." : " started a mission. Your trade stays open."));
+                : Deal.TheyAccepted ? " started a mission, but already accepted. You can still make this trade."
+                : " started a mission. They can accept when they're back."));
         }
 
         public void TheyVanished()
@@ -314,14 +312,12 @@ namespace QuasiTrade
 
         // ---- The swap. TradeLink decides when ----
 
-        public bool CanStartSwap { get { return TradeKeeper.OnShip && !TradeNetwork.IsOnMission(FriendId); } }
-
-        public bool CanMoveItems { get { return !UI.Drag.IsDragging; } }
+        /// <summary>On a mission nothing in the cargo moves yet, so there it doesn't matter.</summary>
+        public bool CanMoveItems { get { return !TradeKeeper.OnShip || !UI.Drag.IsDragging; } }
 
         public string PrepareSwap()
         {
             if (_theirProblem != null) return _theirProblem;
-            if (!TradeKeeper.OnShip) return "Trades only finish on the ship."; // left in the last moment
             if (CargoChanged())
             {
                 _cargoChanged = true;
@@ -332,13 +328,8 @@ namespace QuasiTrade
                 string problem = StackCodec.WhyNot(item, MyOffer.CountOf(item));
                 if (problem != null) return problem;
             }
-            _incoming = new List<Item>();
             foreach (OfferedStack entry in _theirStacks)
-            {
-                Item item = StackCodec.Build(entry.Stack, entry.Offered);
-                if (item == null) return FriendName + " offers something your game can't make.";
-                _incoming.Add(item);
-            }
+                if (StackCodec.Build(entry.Stack, entry.Offered) == null) return FriendName + " offers something your game can't make.";
             // The last check, because from here on these items are only for this trade.
             Item taken;
             if (_claims.TryClaim(this, MyOffer.Items, out taken)) return null;
@@ -347,7 +338,6 @@ namespace QuasiTrade
 
         public void SwapCalledOff(string why)
         {
-            _incoming = null;
             _claims.Release(this);
             if (_cargoChanged)
             {
@@ -362,46 +352,35 @@ namespace QuasiTrade
             TheyAskedFor(keys);
         }
 
+        /// <summary>Our cargo changed because of a trade, maybe one whose session is long gone.</summary>
+        public static void CargoSwapped()
+        {
+            Swaps++;
+        }
+
         public void Swap(string tradeId)
         {
-            string gave = Describe(MyOffer), got = string.Join(", ", _incoming.Select(item => item.StackCount + " " + item.Id));
-            Debug.Log("[QuasiTrade] Trade " + tradeId + " with " + FriendName + ". Gave: " + gave + ". Got: " + got + ".");
-            TradeRecords.Add(tradeId, FriendName + " (" + FriendId + ")", gave, got);
-
-            // Usually changes nothing. We promised these items, so if one moved in the last moment, follow it.
-            MyOffer.Match(TradableCount, item => new Item[0]);
             var given = new List<Item>(MyOffer.Items);
+            var pickup = new Pickup { TradeId = tradeId, Friend = FriendId, Slot = _slot, MinutesPlayed = _minutesPlayed, Got = _theirStacks };
             foreach (Item item in given)
-            {
-                try
-                {
-                    TakeFromCargo(item, MyOffer.CountOf(item));
-                }
-                catch (Exception e)
-                {
-                    Debug.LogException(e);
-                }
-            }
-            var time = UI.Resolve<SpaceTime>();
-            foreach (Item item in _incoming)
-            {
-                try
-                {
-                    MagnumCargoSystem.AddCargo(MyCargo, time, item);
-                }
-                catch (Exception e)
-                {
-                    Debug.LogException(e);
-                }
-            }
-            _incoming = null;
+                pickup.Gave.Add(Pickups.Describe(MyCargo, item, StackCodec.Describe(item, KeyOf(item)), MyOffer.CountOf(item)));
+            Pickups.Add(pickup, MyCargo, given);
+
+            Swapped = true;
+            IAsked.Share(false);
+            TheyAsked.Share(false);
             foreach (Item item in TheirOffer.Items) // they don't have these any more
                 if (item.Storage != null && FriendCargo.ShipCargo.Contains(item.Storage)) item.Storage.Remove(item);
-            Swaps++;
-            Swapped = true;
             _claims.Release(this);
             foreach (TradeSession other in All)
                 if (other != this) other.WentTo(FriendName, given);
+
+            if (TradeKeeper.OnShip && Pickups.Collect(pickup, MyCargo) == null)
+            {
+                Say(""); // the screen itself shows that the trade was made
+                Tell("Your trade with " + FriendName + " is complete.");
+            }
+            else Close(); // from here on it's in the hub, for when the player is back
         }
 
         private bool SwapsWithPretend
@@ -411,7 +390,7 @@ namespace QuasiTrade
 
         /// <summary>
         /// For testing. Does what TradeLink does in a real trade, with the same code from here on:
-        /// their offer goes through our byte format, then Prepare, Swap and AfterSwap. Then
+        /// their offer goes through our byte format, then Prepare and Swap. Pickups
         /// counts the cargo, to be sure that nothing got lost or doubled.
         /// </summary>
         private void SwapWithPretendFriend()
@@ -431,72 +410,11 @@ namespace QuasiTrade
                 return;
             }
 
-            Dictionary<string, int> expected = CountCargo();
-            foreach (Item item in MyOffer.Items) Count(expected, item.Id, -MyOffer.CountOf(item));
-            foreach (Item item in _incoming) Count(expected, item.Id, item.StackCount);
             Deal.Finish();
             Swap("test-" + Guid.NewGuid());
-            Dictionary<string, int> actual = CountCargo();
-            AfterSwap();
-
-            List<string> wrong = expected.Keys.Union(actual.Keys).Where(id => CountOf(expected, id) != CountOf(actual, id))
-                .Select(id => id + ": " + CountOf(actual, id) + " instead of " + CountOf(expected, id)).ToList();
-            if (wrong.Count == 0)
-            {
-                Debug.Log("[QuasiTrade] Test trade checked: the cargo is exactly right.");
-                Say("Test trade complete, and your cargo is exactly right. Your game was saved.");
-                return;
-            }
-            Debug.LogError("[QuasiTrade] Test trade went wrong. " + string.Join(", ", wrong));
-            Say("Test trade went WRONG. " + wrong[0] + (wrong.Count > 1 ? ", and more in the log." : "."));
-        }
-
-        /// <summary>How many of each item are anywhere in our cargo.</summary>
-        private Dictionary<string, int> CountCargo()
-        {
-            var counts = new Dictionary<string, int>();
-            foreach (ItemStorage tab in MyCargo.ShipCargo.Concat(new[] { MyCargo.FridgeStorage, MyCargo.RecyclingStorage }))
-                foreach (Item item in tab.Items) Count(counts, item.Id, item.StackCount);
-            return counts;
-        }
-
-        private static void Count(Dictionary<string, int> counts, string id, int change)
-        {
-            counts[id] = CountOf(counts, id) + change;
-        }
-
-        private static int CountOf(Dictionary<string, int> counts, string id)
-        {
-            int count;
-            counts.TryGetValue(id, out count);
-            return count;
-        }
-
-        private static void TakeFromCargo(Item item, int count)
-        {
-            if (count >= item.StackCount)
-            {
-                item.Storage.Remove(item);
-                return;
-            }
-            item.StackCount -= (short)count;
-            var uses = item.Comp<UsableItemComponent>();
-            if (uses != null) uses.FixValuesAfterReStack(count);
-        }
-
-        public void AfterSwap()
-        {
-            IAsked.Share(false);
-            TheyAsked.Share(false);
-            // Both save right away, so quitting without saving can't bring back what was given.
-            UI.Resolve<SaveManager>().SaveGame();
-            Say(""); // the screen itself shows that the trade was made
-            Tell("Your trade with " + FriendName + " is complete.");
-        }
-
-        private static string Describe(TradeOffer<Item> offer)
-        {
-            return string.Join(", ", offer.Items.Select(item => offer.CountOf(item) + " " + item.Id));
+            if (IsOpen)
+                Say(Pickups.LastProblem == null ? "Test trade complete, and your cargo is exactly right."
+                    : "Test trade went WRONG. " + Pickups.LastProblem);
         }
     }
 }

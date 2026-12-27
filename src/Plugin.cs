@@ -14,6 +14,7 @@ namespace QuasiTrade
             Settings.Load();
             ModConfigMenuLink.TryRegister();
             ItemGuard.TryInstall();
+            MaterialGuard.TryInstall();
             _host = new GameObject("QuasiTrade");
             Object.DontDestroyOnLoad(_host);
             _host.AddComponent<TestWindow>();

@@ -42,14 +42,15 @@ namespace QuasiTrade
 
             int open = TradeSession.All.Count;
             int ready = Invites.ReadyCount;
-            string caption = Invites.AskedCount > 0 ? "Trade: invite" : ready > 0 ? "Trade: " + ready + " ready" : open > 0 ? "Trade: " + open + " open" : "Trade";
+            int collect = Pickups.Waiting.Count;
+            string caption = collect > 0 ? "Trade: " + collect + " done" : Invites.AskedCount > 0 ? "Trade: invite" : ready > 0 ? "Trade: " + ready + " ready" : open > 0 ? "Trade: " + open + " open" : "Trade";
             if (_caption != caption)
             {
                 _caption = caption;
                 _button.SetRawCaption(caption);
             }
             // Every frame while there's news, because the game switches it off when the button is hidden.
-            bool news = Invites.HasNews || TradeSession.AnyNews;
+            bool news = collect > 0 || Invites.HasNews || TradeSession.AnyNews;
             if (_alert != null && (news || _alerting)) _alert.Highlight(news);
             _alerting = news;
 

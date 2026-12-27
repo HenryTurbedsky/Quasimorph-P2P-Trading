@@ -43,13 +43,13 @@ namespace QuasiTrade
                         + "items for trade and invite you to trade.");
                 add(nameof(Settings.FairInPublic), Settings.FairInPublic, true, "Fair trades", "Only fair trades: in trade signals",
                     fairHelp + "You also only see and start trade signals for fair trades.");
-                add(nameof(Settings.FairInPrivate), Settings.FairInPrivate, false, "Fair trades", "Only fair trades: with friends",
+                add(nameof(Settings.FairInPrivate), Settings.FairInPrivate, true, "Fair trades", "Only fair trades: with friends",
                     fairHelp + "This is for trades outside trade signals.");
                 add(nameof(Settings.TestMode), Settings.TestMode, false, "Testing", "TEST mode",
                     "Adds pretend friends to the friend list, to try trading on your own. No items change hands with them, unless you turn that on below.");
                 add(nameof(Settings.SwapWithPretendFriends), Settings.SwapWithPretendFriends, false, "Testing", "Trade items with fake players",
                     "Needs TEST mode. Trades with pretend friends become real: you lose what you give, you get what they give, "
-                        + "and your game is saved. There's no undo, so use a test save.");
+                        + "and stay that way the next time the game saves. So use a test save.");
                 MethodInfo onSaved = typeof(ModConfigMenuLink).GetMethod(nameof(Saved), BindingFlags.Static | BindingFlags.NonPublic);
                 register.Invoke(null, new object[] { "QuasiTrade", settings, Delegate.CreateDelegate(saved, onSaved) });
             }

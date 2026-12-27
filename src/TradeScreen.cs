@@ -54,10 +54,23 @@ namespace QuasiTrade
             MagnumCargo cargo = TradeKeeper.Cargo;
             if (cargo == null) return "Ship cargo isn't loaded yet.";
 
+            return Show(() => TradeSession.With(friend) ?? TradeSession.Start(cargo, friend));
+        }
+
+        /// <summary>The player gets the items of a trade that was made while they were away, and sees what it was.</summary>
+        public static string Collect(Pickup pickup)
+        {
+            MagnumCargo cargo = TradeKeeper.Cargo;
+            if (cargo == null) return "Ship cargo isn't loaded yet.";
+            return Pickups.Collect(pickup, cargo) ?? Show(() => TradeSession.ResultOf(cargo, pickup));
+        }
+
+        private static string Show(Func<TradeSession> trade)
+        {
             try
             {
                 TradeScreen screen = TradeScreenBuilder.GetOrBuild<TradeScreen>((s, builder) => s.Arrange(builder));
-                screen.Load(TradeSession.With(friend) ?? TradeSession.Start(cargo, friend));
+                screen.Load(trade());
                 HubScreen.Build();
                 UI.Chain<TradeScreen>().HideAll().Show().Fallback<HubScreen>();
                 return null;
@@ -185,7 +198,8 @@ namespace QuasiTrade
 
         private TradeSession StartNew()
         {
-            TradeSession trade = TradeSession.Start(_trade.MyCargo, _trade.FriendId);
+            TradeSession trade = TradeSession.With(_trade.FriendId); // they may have started the next one already
+            if (trade == null || trade.Deal.Done) trade = TradeSession.Start(_trade.MyCargo, _trade.FriendId);
             trade.SetViewing(true);
             return trade;
         }
@@ -197,8 +211,11 @@ namespace QuasiTrade
                 _trade.Say("Finishing the trade. One moment.");
                 return;
             }
-            _trade.End();
-            Invites.Forget(_trade.FriendId);
+            if (!_trade.IsResult)
+            {
+                _trade.End();
+                Invites.Forget(_trade.FriendId);
+            }
             UI.Back(true);
         }
 

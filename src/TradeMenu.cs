@@ -48,7 +48,11 @@ namespace QuasiTrade
                 Show(RemoveFromTrade(item));
                 return false;
             }
-            if (TradeItems.IsLocked(item)) return false;
+            if (TradeItems.IsLocked(item))
+            {
+                Tell(Pickups.WhyGiven(item));
+                return false;
+            }
             if (!TradeItems.IsOurs(item) || ItemInteractionSystem.IsQuestItem(item)) return true;
             // Before the game's own, so that the menu gets the right size. After moves it to the end.
             Add(Begin(), "Trade", () => Tell(TradeItems.Add(item)));

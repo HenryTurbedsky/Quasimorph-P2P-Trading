@@ -87,7 +87,10 @@ namespace QuasiTrade.Tests
                 ("a cargo tab always fits in a message", BigCargoTab),
                 ("two games swap once both accept", SwapWorks),
                 ("offers made before the other joins arrive", JoinLate),
-                ("a mission holds the swap, and the accepts stay", MissionHoldsSwap),
+                ("a made trade waits in our file until collected", PickupSurvivesRestart),
+                ("a collected trade is kept until the game saved it", PickupUntilSaved),
+                ("hidden items come back where they were", HiddenItemsComeBack),
+                ("a new game doesn't get an old trade", PickupStaysWithItsSave),
                 ("shows items as soon as one side opens", OneSideStartsFirst),
                 ("taking back an accept in time stops the swap", TakeBackInTime),
                 ("a changed cargo stops the swap for both", CargoChangedStopsSwap),
@@ -97,10 +100,12 @@ namespace QuasiTrade.Tests
                 ("closes a trade when the other game is gone", ClosesWhenGone),
                 ("doesn't blame the other game for our own pause", StandingStillIsNotGone),
                 ("closes a trade nobody can join", GoneBeforeJoining),
-                ("waits for the answer if the connection dies mid-swap", GoneDuringSwap),
+                ("nobody is left waiting if the connection dies mid-swap", GoneDuringSwap),
+                ("closing the game after saying yes still trades", ClosingAfterYes),
+                ("a player who is only slow isn't gone", SlowDragIsNotGone),
                 ("quitting mid-swap calls it off", QuitDuringSwap),
-                ("both or neither swap when the connection dies (4000 times)", ConnectionFuzz),
-                ("both swap the same, or neither, whatever is lost", SwapFuzz),
+                ("nobody gets stuck or trades twice when the connection dies (4000 times)", ConnectionFuzz),
+                ("both swap the same, or neither, unless messages get lost", SwapFuzz),
             };
 
             int failed = 0;

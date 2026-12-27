@@ -9,7 +9,7 @@ namespace QuasiTrade
         /// <summary>The other player is in the trade now, maybe again. Show them our cargo and requests.</summary>
         void TheyJoined();
         void TheyEnded();
-        /// <summary>Their game closed or the connection is gone. Nothing was swapped, and nothing will be.</summary>
+        /// <summary>Their game closed or the connection is gone, before the trade was made.</summary>
         void TheyVanished();
         void TheyOffered(List<OfferedStack> offer);
         /// <summary>They accepted, or took it back.</summary>
@@ -18,29 +18,30 @@ namespace QuasiTrade
         void TheyShowed(int tab, int tabs, List<StackInfo> stacks);
         void TheyHidCargo();
 
-        /// <summary>False while either player is on a mission. Then the accepts stay, and the swap waits.</summary>
-        bool CanStartSwap { get; }
         /// <summary>False for a moment while the player is dragging an item.</summary>
         bool CanMoveItems { get; }
-        /// <summary>Checks both offers and makes what we'll receive, without moving anything. Null, or what's wrong.</summary>
+        /// <summary>Checks both offers, without moving anything. Null, or what's wrong.</summary>
         string PrepareSwap();
-        /// <summary>Moves the items. Called at most once, only after PrepareSwap worked.</summary>
+        /// <summary>
+        /// The trade is made. Our items move now, or when our player is back on the ship. That's only
+        /// up to us. Called at most once, only after PrepareSwap worked.
+        /// </summary>
         void Swap(string tradeId);
-        /// <summary>After the other player has been told. Time to save.</summary>
-        void AfterSwap();
         /// <summary>Nothing moved. Both must accept again.</summary>
         void SwapCalledOff(string why);
     }
 
     /// <summary>
-    /// Keeps a trade the same in both games, and makes sure that either both swap the items or
-    /// neither does. One player, the host, decides. It's the one with the lower Steam id:
+    /// Keeps a trade the same in both games, and makes sure both players accepted the same offers.
+    /// Then each game moves its own items, whenever its own player is ready for that. One player, the
+    /// host, decides. It's the one with the lower Steam id:
     ///
     ///   both accept, then host: Prepare, guest: Prepared, host swaps: Commit, guest swaps.
     ///
     /// Until the guest says Prepared, either can call it off. After that only the host can. If the
-    /// guest hears nothing it can't know what the host did, so it keeps its items locked and asks
-    /// until there's an answer. What's left is a game that closes in that short moment.
+    /// guest then loses the host, it makes the trade on its own: both players wanted it, and nobody
+    /// should be stuck waiting for a game that's gone. In that rare case only one side may trade, so
+    /// an item can be doubled. We don't guard against that, because nobody loses anything.
     ///
     /// Each player numbers their side of the trade, and every message names the receiver's number,
     /// so a late message from an earlier trade does nothing.
@@ -54,6 +55,7 @@ namespace QuasiTrade
         public const double QuietSeconds = 12; // two pings missed
         public const double GoneSeconds = 30;
         private const double StallSeconds = 2;
+        private const double DoubtSeconds = 8;
 
         private enum Phase
         {
@@ -83,11 +85,8 @@ namespace QuasiTrade
         public bool Joined { get { return TheirNumber != 0; } }
         public bool Quiet { get { return Joined && _clock() - _lastHeard > QuietSeconds; } }
 
-        /// <summary>Only the host knows if the items changed hands, so the trade can't close until it tells us.</summary>
+        /// <summary>We said yes for good, so from here on we only don't trade if the host calls it off.</summary>
         public bool InDoubt { get { return _phase == Phase.InDoubt || _phase == Phase.HostSwapped; } }
-
-        /// <summary>The other game may have swapped already, and we can't reach it to ask.</summary>
-        public bool StuckInDoubt { get { return _phase == Phase.InDoubt && _clock() - _phaseSince > 60; } }
 
         /// <param name="send">Sends a message to the other player. The number is which trade it's about.</param>
         public TradeLink(ulong me, ulong them, ulong number, Func<double> clock, Action<MessageType, ulong, byte[]> send, ITradeSide side)
@@ -100,7 +99,7 @@ namespace QuasiTrade
             _side = side;
         }
 
-        /// <summary>The same in both games. Used to look up what happened to a trade.</summary>
+        /// <summary>The same in both games, to find a trade in both players' records.</summary>
         public static string IdOf(ulong hostNumber, ulong guestNumber)
         {
             return hostNumber.ToString("x16") + "-" + guestNumber.ToString("x16");
@@ -171,16 +170,21 @@ namespace QuasiTrade
         /// </summary>
         private bool Gone
         {
-            get { return !InDoubt && (Joined ? _clock() - _lastHeard > GoneSeconds : _failures >= 2); }
+            get { return Joined ? _clock() - _lastHeard > GoneSeconds : _failures >= 2; }
         }
 
         /// <summary>
-        /// Our side of the trade is closing. If a swap was starting, this stops it, unless only the
-        /// host can.
+        /// Our side of the trade is closing. If a swap was starting, this stops it, unless we already
+        /// said yes for good. Then it's made.
         /// </summary>
         public void Abandon()
         {
-            if (!Deal.Locked || InDoubt) return;
+            if (!Deal.Locked) return;
+            if (InDoubt)
+            {
+                Swap();
+                return;
+            }
             SendAttempt(_host ? MessageType.Abort : MessageType.Refuse);
             _phase = Phase.None;
             Deal.CallOff();
@@ -198,7 +202,7 @@ namespace QuasiTrade
             if (Gone)
             {
                 Abandon();
-                _side.TheyVanished();
+                if (!Deal.Done) _side.TheyVanished();
                 return;
             }
             if (now >= _resyncAt)
@@ -216,7 +220,7 @@ namespace QuasiTrade
             switch (_phase)
             {
                 case Phase.None:
-                    if (_host && Deal.Agreed && _side.CanStartSwap && _side.CanMoveItems) StartSwap();
+                    if (_host && Deal.Agreed && _side.CanMoveItems) StartSwap();
                     break;
                 case Phase.WaitingForGuest:
                     if (now - _phaseSince > PrepareSeconds) CallOff("The other game didn't answer in time.");
@@ -231,6 +235,8 @@ namespace QuasiTrade
                     if (_side.CanMoveItems) AnswerPrepare();
                     break;
                 case Phase.InDoubt:
+                    // As long as we hear them they'll answer, for example when their player lets go of an item.
+                    if (now - _phaseSince > DoubtSeconds && now - _lastHeard > DoubtSeconds) _phase = Phase.HostSwapped;
                     if (now < _askAt) break;
                     _askAt = now + AskAgainSeconds;
                     SendAttempt(MessageType.AskOutcome);
@@ -260,7 +266,9 @@ namespace QuasiTrade
             switch (message.Type)
             {
                 case MessageType.Ended:
-                    if (_phase == Phase.InDoubt || _phase == Phase.HostSwapped) return;
+                    if (_phase == Phase.InDoubt) _phase = Phase.HostSwapped; // it would have told us if it had called it off
+                    if (_phase == Phase.HostSwapped && !_side.CanMoveItems) return;
+                    if (_phase == Phase.HostSwapped) Swap();
                     if (Deal.Locked) Unlock("They ended the trade.");
                     _side.TheyEnded();
                     break;
@@ -332,10 +340,7 @@ namespace QuasiTrade
             }
         }
 
-        /// <summary>
-        /// What the host did with this trade. If their side of it is closed by now, the answer comes
-        /// from their records (TradeNetwork).
-        /// </summary>
+        /// <summary>What the host did with this trade.</summary>
         private void HostDecided(int attempt, bool swapped)
         {
             if (_phase == Phase.InDoubt && attempt == _attempt && swapped) _phase = Phase.HostSwapped;
@@ -348,8 +353,13 @@ namespace QuasiTrade
         {
             if (Deal.Done) return;
             bool isNew = number != TheirNumber;
-            // They can't start over while we wait to hear what they did. Asking keeps going to the old number.
-            if (isNew && (_phase == Phase.InDoubt || _phase == Phase.HostSwapped)) return;
+            // They closed the trade we said yes to. If that was to call it off, they would have said so.
+            if (isNew && InDoubt)
+            {
+                _phase = Phase.HostSwapped;
+                if (_side.CanMoveItems) Swap();
+                return;
+            }
             if (isNew)
             {
                 if (Deal.Locked) Unlock("They started over.");
@@ -428,7 +438,6 @@ namespace QuasiTrade
             {
                 if (_host) SendAttempt(MessageType.Commit);
             }
-            _side.AfterSwap();
         }
 
         /// <summary>For the host, while the guest can still be stopped.</summary>
@@ -481,7 +490,7 @@ namespace QuasiTrade
             SendAttempt(type, _attempt);
         }
 
-        /// <summary>Our own number goes along, so the other game can look the trade up in its records.</summary>
+        /// <summary>Our own number goes along, so it's clear which trade this is about.</summary>
         private void SendAttempt(MessageType type, int attempt)
         {
             _send(type, TheirNumber, AttemptBody(attempt, MyNumber));

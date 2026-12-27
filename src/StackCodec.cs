@@ -25,6 +25,11 @@ namespace QuasiTrade
             "ExpireDate", "IsFrozen", "LastFreezeTickTime"
         };
 
+        /// <summary>Mean nothing for items that can't be used, such as materials.</summary>
+        private static readonly HashSet<string> UsesLeft = new HashSet<string> { "CurrentUsageValue", "CurrentMaxUsageValue" };
+
+        private const string ModifiedMark = "_custom"; // see BasePickupItem.IsModifiedItem
+
         private static DateTime Now { get { return UI.Resolve<SpaceTime>().Time; } }
 
         public static StackInfo Describe(BasePickupItem item, uint key)
@@ -45,7 +50,7 @@ namespace QuasiTrade
                 info.AmmoId = weapon.CurrentAmmoType == null ? "" : weapon.CurrentAmmoType.Id;
             }
             var uses = item.Comp<UsableItemComponent>();
-            if (uses != null)
+            if (uses != null && item.IsUsable) // materials have uses too, but those mean nothing
             {
                 info.Parts |= StackInfo.Part.Uses;
                 info.UsesLeft = Math.Max(0, uses.CurrentUsageValue);
@@ -95,6 +100,7 @@ namespace QuasiTrade
 
         private static BasePickupItem TryBuild(StackInfo info, int count)
         {
+            if (info.Id.Contains(ModifiedMark)) return null; // means something else in every save
             var record = Data.Items.GetRecord(info.Id, true) as CompositeItemRecord;
             if (record == null || !(record.PrimaryRecord is ItemRecord) || ItemInteractionSystem.IsQuestItem(info.Id)) return null;
             BasePickupItem item = SingletonMonoBehaviour<ItemFactory>.Instance.CreateForInventory(info.Id);
@@ -116,7 +122,7 @@ namespace QuasiTrade
                 if (ammo != null && weapon.RequireAmmo && ammo.AmmoType == weapon.RequiredAmmoType) weapon.CurrentAmmoType = ammo;
             }
             var uses = item.Comp<UsableItemComponent>();
-            if (uses != null)
+            if (uses != null && item.IsUsable)
             {
                 // The number is for the whole stack. A part of a stack is only offered if nothing in it was used.
                 int most = count * uses.MaxUsageValue;
@@ -169,9 +175,10 @@ namespace QuasiTrade
         {
             string name = Localization.Get("item." + item.Id + ".name");
             if (item.Locked) return "That item is locked.";
+            if (item.IsModifiedItem) return "You changed " + name + " in a ship project, and another game can't copy that. So it can't be traded.";
             if (ItemInteractionSystem.IsQuestItem(item)) return "Quest items can't be traded.";
             var uses = item.Comp<UsableItemComponent>();
-            if (count < item.StackCount && uses != null && !uses.IsMax) return name + " is partly used, so only the whole stack can be traded.";
+            if (count < item.StackCount && item.IsUsable && !uses.IsMax) return name + " is partly used, so only the whole stack can be traded.";
             try
             {
                 BasePickupItem rebuilt = Build(Describe(item, 0), item.StackCount);
@@ -189,22 +196,23 @@ namespace QuasiTrade
 
         private static string Saved(BasePickupItem item)
         {
-            return Text(SaveToJSON.CreateNode(item));
+            return Text(SaveToJSON.CreateNode(item), item.IsUsable);
         }
 
         /// <summary>The saved item without what may differ, and with its parts in a fixed order.</summary>
-        private static string Text(JSONNode node)
+        private static string Text(JSONNode node, bool usable)
         {
             var parts = new List<string>();
             if (node.IsArray)
             {
-                foreach (JSONNode child in node.AsArray.Children) parts.Add(Text(child));
+                foreach (JSONNode child in node.AsArray.Children) parts.Add(Text(child, usable));
                 parts.Sort(string.CompareOrdinal);
                 return "[" + string.Join(",", parts) + "]";
             }
             if (!node.IsObject) return node.Value;
             foreach (KeyValuePair<string, JSONNode> entry in node.AsObject)
-                if (!MayDiffer.Contains(entry.Key)) parts.Add(entry.Key + ":" + Text(entry.Value));
+                if (!MayDiffer.Contains(entry.Key) && (usable || !UsesLeft.Contains(entry.Key)))
+                    parts.Add(entry.Key + ":" + Text(entry.Value, usable));
             parts.Sort(string.CompareOrdinal);
             return "{" + string.Join(",", parts) + "}";
         }

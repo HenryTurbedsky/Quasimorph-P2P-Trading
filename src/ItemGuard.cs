@@ -16,8 +16,7 @@ namespace QuasiTrade
     /// and a click selects instead of picking up.
     /// Also adds our commands to the game's right-click menu (TradeMenu).
     ///
-    /// What the game uses up by itself, such as materials for production, isn't stopped. The
-    /// items for trade and the offer follow that instead.
+    /// MaterialGuard does the same for what the game uses up by itself, such as materials for crafting.
     /// </summary>
     internal static class ItemGuard
     {
@@ -61,6 +60,10 @@ namespace QuasiTrade
                 harmony.Patch(Find(typeof(ItemInteractionSystem), "Merge", typeof(SpaceTime), pair[0], pair[1],
                     typeof(bool).MakeByRefType()), Mine(nameof(BeforeMerge)));
 
+                // Sorting follows the player's tab filters, which can include the recycling tab.
+                harmony.Patch(Find(typeof(MagnumCargoSystem), "FilterCargo", typeof(MagnumCargo), typeof(BasePickupItem),
+                    typeof(ItemStorage), typeof(bool), typeof(bool)), Mine(nameof(BeforeFilter)));
+
                 // Ctrl+click, the item menu, and moving every item of a kind. Each screen has its own.
                 int menus = 0, clicks = 0, drops = 0;
                 foreach (Type type in typeof(DragController).Assembly.GetTypes())
@@ -88,6 +91,14 @@ namespace QuasiTrade
                         }
                     }
                 }
+
+                // Buttons and clicks that move many items at once without asking CanDropItemInStorage. The
+                // first is at stations, the others where the shuttle opens the ship cargo in a mission.
+                harmony.Patch(Find(typeof(FastTradeScreen), "ExchangePageOnTransferItemsToStation"), Mine(nameof(BeforeEmptyTab)));
+                harmony.Patch(Find(typeof(InventoryScreen), "TakeAllFromItemStorage", typeof(ItemsStorageView)), Mine(nameof(BeforeTakeAll)));
+                foreach (Type target in new[] { typeof(ItemStorage), typeof(ItemTab) })
+                    harmony.Patch(Find(typeof(InventoryScreen), target == typeof(ItemTab) ? "DragControllerShiftClickToTabCallback"
+                        : "DragControllerShiftClickToStorageCallback", typeof(string), typeof(ItemStorage), target), Mine(nameof(BeforeMoveMany)));
                 if (menus == 0 || clicks == 0 || drops == 0) throw new MissingMethodException("the cargo screens have changed");
                 Ready = true;
                 Debug.Log("[QuasiTrade] Items for trade are locked (" + menus + " menus, " + clicks + " clicks, " + drops + " drops).");
@@ -168,6 +179,29 @@ namespace QuasiTrade
             return !OnPictures && (__0 == null || !TradeItems.IsLocked(__0.Item));
         }
 
+        private static bool BeforeEmptyTab(FastTradeScreen __instance)
+        {
+            var tab = (ItemStorage)TradeScreenBuilder.Read(__instance, "_activeShipCargo");
+            return tab == null || NoneLocked(tab.Items);
+        }
+
+        private static bool BeforeTakeAll(ItemsStorageView __0)
+        {
+            return NoneLocked(__0.Storage.Items);
+        }
+
+        private static bool BeforeMoveMany(string __0, ItemStorage __1)
+        {
+            return __1 == null || NoneLocked(__1.Items.FindAll(item => item.Id == __0));
+        }
+
+        private static bool NoneLocked(List<BasePickupItem> items)
+        {
+            if (!items.Exists(TradeItems.IsLocked)) return true;
+            UI.Staff.NotificationPanel.AddNotification("Some of these are for trade. Move the others one by one.");
+            return false;
+        }
+
         private static void AfterCanDrop(BasePickupItem __0, ItemStorage __1, ref bool __result)
         {
             if (TradeItems.IsLocked(__0) && !(Selecting && TradeItems.IsOurTab(__1))) __result = false;
@@ -182,6 +216,11 @@ namespace QuasiTrade
         private static bool BeforeMerge(BasePickupItem __1, BasePickupItem __2, ref bool __result)
         {
             return BeforeCanMerge(__1, __2, ref __result);
+        }
+
+        private static void BeforeFilter(BasePickupItem __1, ref bool __3)
+        {
+            if (TradeItems.IsLocked(__1)) __3 = false; // not to the recycling tab
         }
 
         private static bool BeforeCargoMenu(ScreenWithShipCargo __instance, ItemSlot __0, out bool __state)

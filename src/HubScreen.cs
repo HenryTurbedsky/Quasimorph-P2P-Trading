@@ -37,7 +37,7 @@ namespace QuasiTrade
         private int _heldFrom;
         private string _notice;
         private float _nextRefresh;
-        private int _drawnInvites, _drawnTrades, _drawnSignals, _drawnItems;
+        private int _drawnInvites, _drawnTrades, _drawnPickups, _drawnSignals, _drawnItems;
 
         /// <summary>Opens the hub. Returns a message for the player, or null if it worked.</summary>
         public static string Open()
@@ -119,7 +119,7 @@ namespace QuasiTrade
 
             if (_drawnInvites != Invites.Version) _notice = null; // an answer is newer than what we said before
             if (_drawnInvites != Invites.Version || _drawnItems != TradeItems.Version
-                || _drawnSignals != Signals.Version || _drawnTrades != TradeSession.AnyVersion || Time.unscaledTime >= _nextRefresh) Draw();
+                || _drawnPickups != Pickups.Version || _drawnSignals != Signals.Version || _drawnTrades != TradeSession.AnyVersion || Time.unscaledTime >= _nextRefresh) Draw();
         }
 
         private void Draw()
@@ -129,11 +129,14 @@ namespace QuasiTrade
             _drawnInvites = Invites.Version;
             _drawnItems = TradeItems.Version;
             _drawnTrades = TradeSession.AnyVersion;
+            _drawnPickups = Pickups.Version;
             _drawnSignals = Signals.Version;
 
             _friends = Invites.Everyone;
             foreach (TradeSession trade in TradeSession.All)
                 if (!_friends.Contains(trade.FriendId)) _friends.Add(trade.FriendId);
+            foreach (Pickup pickup in Pickups.Waiting)
+                if (!_friends.Contains(pickup.Friend)) _friends.Add(pickup.Friend);
             _friends = _friends.OrderBy(Order).ToList(); // keeps the order of equal ones, so rows don't jump around
             int pages = Math.Max(1, (_friends.Count + Rows - 1) / Rows);
             _page = Mathf.Clamp(_page, 0, pages - 1);
@@ -179,6 +182,7 @@ namespace QuasiTrade
 
         private static int Order(ulong friend)
         {
+            if (Pickups.With(friend) != null) return -1;
             if (IsOpen(friend)) return StatusOf(friend) == OurTurn ? 0 : 2;
             switch (Invites.StateOf(friend))
             {
@@ -190,6 +194,7 @@ namespace QuasiTrade
 
         private static string StatusOf(ulong friend)
         {
+            if (Pickups.With(friend) != null) return "Collect items";
             TradeSession trade = TradeSession.With(friend);
             if (trade != null)
             {
@@ -211,7 +216,9 @@ namespace QuasiTrade
         {
             if (row >= _friends.Count) return;
             ulong friend = _friends[row];
-            if (!IsOpen(friend) && Invites.StateOf(friend) == InviteState.Waiting)
+            Pickup pickup = Pickups.With(friend);
+            if (pickup != null) Say(TradeScreen.Collect(pickup) ?? "");
+            else if (!IsOpen(friend) && Invites.StateOf(friend) == InviteState.Waiting)
                 Say(Invites.NameOf(friend) + " hasn't answered yet. Right-click to cancel the invite.");
             else
             {
@@ -275,7 +282,13 @@ namespace QuasiTrade
             {
                 if (!RectTransformUtility.RectangleContainsScreenPoint((RectTransform)_rows[i].transform, Input.mousePosition, null)) continue;
                 ulong friend = _friends[i];
-                if (IsOpen(friend)) TradeMenu.Show(TradeMenu.Command("End trade", () => EndTrade(friend)));
+                Pickup pickup = Pickups.With(friend);
+                if (pickup != null)
+                {
+                    // Only if there's no other way, for example without a mod. Otherwise items would be doubled.
+                    if (!Pickups.CanMake(pickup)) TradeMenu.Show(TradeMenu.Command("Keep my items instead", () => Pickups.Cancel(pickup)));
+                }
+                else if (IsOpen(friend)) TradeMenu.Show(TradeMenu.Command("End trade", () => EndTrade(friend)));
                 else TradeMenu.Show(TradeMenu.Command(Invites.StateOf(friend) == InviteState.Waiting ? "Cancel invite" : "Say no",
                     () => Invites.Cancel(friend)));
                 return;

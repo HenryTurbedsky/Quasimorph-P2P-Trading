@@ -10,6 +10,12 @@ To look for yourself, decompile `Quasimorph_Data\Managed\Assembly-CSharp.dll` wi
 - If a mod has two hooks of the same type in different methods, the second one is registered twice (`UserModSystem.GrabMethods`). Use one method per hook type.
 - The game starts Steam and runs its callbacks itself (`SteamManager`). It doesn't use Steam networking, so our channel has no competition from the game.
 
+## Checking that the game still starts
+
+With `SteamAppId` and `SteamGameId` set to 2059170 as environment variables, `Quasimorph.exe -batchmode -nographics -logFile <file>` starts to the main menu without a window, in about 5 seconds (longer the first time). The log should show "Items for trade are locked" and then "MainMenu". Do this after changing any hooks. It doesn't test graphics. Close only the copy you started, and never do it while the user is playing.
+
+After the list of mods, the log is silent while the game loads its data (`Data.Load`). Our hooks come after that.
+
 ## Adding our own screens
 
 - `UI` manages screens. `UI.Chain<T>().HideAll().Show()` opens one, `UI.Back()` or Escape closes it.
@@ -51,11 +57,36 @@ To look for yourself, decompile `Quasimorph_Data\Managed\Assembly-CSharp.dll` wi
 Read in the code of 1.1.625 on 2026-12-26, not tried in the game.
 
 - The cargo stays loaded during missions. `SaveGame()` writes it (`slot_N_session.dat`) in a mission too, together with the current floor.
-- Each floor starts with a normal save and an autosave. Only dying loads the autosave: with `DeathPenalty.RestartStage`, after a save point in the mission, or if the mission says so. Then the cargo goes back to how it was when the autosave was made. So items must not change hands during a mission, or that would undo one side.
+- Each floor starts with a normal save and an autosave. Only dying loads the autosave: with `DeathPenalty.RestartStage`, after a save point in the mission, or if the mission says so. Then the cargo goes back to how it was when the autosave was made. So items must not change hands during a mission, or the player could lose them. `Pickups` waits until the player is back.
 - Back on the ship, `MissionSystem.ProcessFinishedDungeonData` runs, then the game saves. This happens after winning, dying, giving up or leaving a station, but not after a floor restart or permanent death (the save is deleted). If the mission's file is missing, the ship loads without it (`fallbackFromDungeon`).
 - Time, expiry and production only run on the ship. Coming back adds the mission's hours at once.
-- Some shuttles let the player open the ship cargo during a mission (`EShuttleInteractionInventoryType.ShipCargo`). `ItemGuard` doesn't hook "take all" (`InventoryScreen.TakeAllFromItemStorage`) or shift-click there.
-- `StoryTriggers.PassedTriggers` is a saved list of free texts, so a mark there goes back together with the cargo. The game searches it for parts of texts, such as `endgame_` and `quest_ancom_data_`, so a mark must not contain those.
+- Some shuttles let the player open the ship cargo during a mission (`EShuttleInteractionInventoryType.ShipCargo`). "Take all" and shift-click there don't ask `CanDropItemInStorage`, so `ItemGuard` hooks them separately.
+
+## Problems found in the game's code
+
+Read in the code of 1.1.625 on 2026-12-26. What we do about it isn't tried in the game yet.
+
+- **Saving while the ship travels**, so we never save the game ourselves. `TravelSystem.ExitOrbit` empties `TravelMetadata.CurrentSpaceObject`, which is saved. The journey itself isn't. A save made then loads with the ship at the start location, or at a random one with `RndStartLocation`. The game doesn't let the player leave to the main menu while travelling. 0.3.0 does save after every trade, so there it can happen if the game closes before the next save.
+- **"Transfer to station"** has its own hook. `FastTradeScreen.ExchangePageOnTransferItemsToStation` puts everything the station takes from the open cargo tab in the station's stash, without `CanDropItemInStorage` or any other check we hook. Selling itself only takes from the stash, and the button of the same name on `InventoryScreen` only from the backpack.
+- **Items changed in ship projects can't be traded.** They have the id of the normal item plus `_custom` (`BasePickupItem.IsModifiedItem`). Their stats belong to one save. Someone without that project couldn't get the item, and someone with it would get their own version, with other stats.
+- **How we know a trade is saved.** `SaveManager.SaveGame` catches its own errors, so we compare the time of `slot_N_session.dat` with when the items were collected. Until the file is newer, the trade stays in `trades-to-collect.txt`, and loading an older save offers it again. A save takes about 0.4 s (measured in the log of a 3.4 MB save).
+
+## Second look at the game's code
+
+Read in the code of 1.1.625 on 2026-12-26, and what we do about it isn't tried in the game yet.
+
+- **Some things use up items by id.** Crafting (`StartMagnumItemProduction`), ship projects (`ExtractItemsForUse`), ship upgrades (`RemoveSpecificItem`) and skull rituals (`SkullRitualSystem.ApplyOutcome`) take items by id from all tabs and the fridge, without checking `Locked` or `CanDropItemInStorage`. In each tab they start with the last item. Reload in the right-click menu takes ammo from the open tab, smallest stack first. So `MaterialGuard` takes locked items out of `ItemStorage.Items` while these methods run and puts them back after. The windows that count materials get the same, so locked items don't count there.
+- **`AddCargo` only follows the player's tab filters with `tabFilter`**, and puts food in the fridge if sorting is on for it. The game's own rewards use it, and so does `Pickups.Collect`. The recycling tab can be picked too, so `Collect` sets its `SortTemporarilyBlocked` meanwhile.
+- **Sorting can move items to the recycling tab**, because `SortCargoStorage` uses the same filters. `ItemGuard` hooks `FilterCargo` to keep items for trade out of it. Sorting is off for that tab unless the player turns it on.
+- **Partly used items can merge into fewer** (3 of 10 and 4 of 10 uses become one with 7). So our count after a trade adds up uses, not items.
+- **Merged food gets an average date**, weighted by how many there are. So old food from a trade makes the player's own fresher stack older. The game does this everywhere.
+- **Durability depends on the mercenary.** Opening the arsenal and similar screens resets `MaxDurability` of all weapons and armor in the cargo for the chosen mercenary. Wear is kept as a percentage, which is what we send and compare, so trades don't notice.
+- **The cargo can't be full.** `AddCargo` makes the tab taller when nothing fits.
+- **When the game saves:** before and after missions and station visits, at some points in the story, and on the way to the main menu. Closing the game's window on the ship doesn't save. Then a trade collected since the last save can be collected again.
+- **Time stands still while any screen but the ship view is open**, ours too, also while travelling. Orbit events and most story events wait until the player is back on the ship view and not travelling, so they don't interrupt a trade.
+- **Pop-ups wait in a line**, 4 seconds each. After a mission ours can show up over the mission report, where there's no Trade button. The button keeps glowing.
+- **Story items can't leave a player stuck.** Quest items can't be traded, and the game gives the one story weapon it checks for (`venus_spear_hmg_1`) again if it's gone. Some mission rewards are held back if the player already has the item.
+- **Save files** are replaced in one step, and their time is that of the save (checked on the files of a real save).
 
 ## How real items are traded
 
@@ -67,7 +98,7 @@ Read in the code of 1.1.625 on 2026-12-26, not tried in the game.
 - **Stack sizes and durability** depend on the difficulty. The receiver's apply, and `TryPutItems` splits stacks that are too big.
 - **Used items.** `UsableItemComponent.CurrentUsageValue` is for the whole stack. After taking some of a stack, call `FixValuesAfterReStack`.
 - **Achievements.** `AddCargo` only unlocks one, for `quest_golden_skull`.
-- **The swap** is in `TradeLink`: either both games swap or neither, even if messages get lost. What's left: a game closing within that moment, cheats, and reloading an older save.
+- **The swap** is agreed in `TradeLink` and carried out in `Pickups`, by each game for its own player. If the connection dies in the middle, one side may trade alone. That's accepted: nobody loses anything.
 
 ## Quitting
 
