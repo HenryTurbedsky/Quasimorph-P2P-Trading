@@ -25,9 +25,7 @@ namespace QuasiTrade
         {
             try
             {
-                var hud = UI.Get<SpaceHudScreen>();
-                TradeButton.AddTo(hud);
-                LayoutLog.WriteOnce(hud, UI.Get<ArsenalScreen>(), UI.Get<FastTradeScreen>());
+                TradeButton.AddTo(UI.Get<SpaceHudScreen>());
             }
             catch (System.Exception e)
             {

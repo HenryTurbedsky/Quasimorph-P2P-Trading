@@ -44,16 +44,17 @@ To look for yourself, decompile `Quasimorph_Data\Managed\Assembly-CSharp.dll` wi
 - `SaveManager.SaveGame()` writes the normal save for the current slot.
 - `SpaceStarted` and `SpaceFinished` hooks run on entering and leaving the ship.
 
-## Things to handle before trading real items
+## How real items are traded
 
-- **Unknown items.** Loading an item whose id isn't in the receiver's game throws an exception. Check that both players have every item before the trade.
-- **Unsafe types.** The loader creates whatever type name the JSON asks for. Only allow `PickupItem` and the known component types.
-- **Different stats.** The receiver's game supplies the base stats, so modded items can change when traded.
-- **Expiry dates.** `ExpireComponent` stores in-game dates, and two saves are on different dates. Send the time left instead.
-- **Quest items.** Block them, using `ItemInteractionSystem.IsQuestItem`.
-- **Weapon ids.** `WeaponComponent` has an `InstanceId`. Find out whether it must be unique in a save.
-- **Achievements.** `AddCargo` also counts towards achievement progress. Decide whether traded items should.
-- **Duplication.** Save both games right after a trade. Reloading an older save can still duplicate items.
+- **Descriptions, not items.** The game's loader creates whatever type the JSON names, so we never load data from another player. `StackCodec` sends the id, count, condition, ammo, uses and so on, and the receiver's `ItemFactory.CreateForInventory` makes a new item. Everything is limited to what that game allows, so stats can't be sent.
+- **Nothing lost silently.** Before an item can be offered, we rebuild it and compare what the game would save (`StackCodec.WhyNot`). If more differs than the `MayDiffer` list, it can't be traded and the log shows both.
+- **Unknown items** can't be accepted. `GetSimpleRecord` and `IsQuestItem(id)` can throw for an unknown id, so check `GetRecord(id, true)` first.
+- **Expiry dates.** The hours left are sent, because saves are on different dates. In the fridge the clock stands still, and `LastFreezeTickTime` is the date to count from.
+- **Weapon ids.** `InstanceId` is new for each item made, so traded weapons get a new one.
+- **Stack sizes and durability** depend on the difficulty. The receiver's apply, and `TryPutItems` splits stacks that are too big.
+- **Used items.** `UsableItemComponent.CurrentUsageValue` is for the whole stack. After taking some of a stack, call `FixValuesAfterReStack`.
+- **Achievements.** `AddCargo` only unlocks one, for `quest_golden_skull`.
+- **The swap** is in `TradeLink`: either both games swap or neither, even if messages get lost. What's left: a game closing within that moment, cheats, and reloading an older save.
 
 ## Useful links
 

@@ -6,7 +6,7 @@ using UnityEngine;
 namespace QuasiTrade
 {
     /// <summary>
-    /// Keeps the open trade going while the player does other things, and frames offered items
+    /// Keeps the open trade and invites going while the player does other things, and frames offered items
     /// on the game's own cargo screens, so it's clear why they can't be used there.
     /// </summary>
     public sealed class TradeKeeper : MonoBehaviour
@@ -22,18 +22,23 @@ namespace QuasiTrade
         private void Update()
         {
             TradeSession trade = TradeSession.Current;
-            if (trade == null) return;
+            if (trade == null && !Invites.Any) return;
             try
             {
                 // The game keeps the same cargo through missions, and replaces it when a save loads.
-                bool sameSave = SingletonMonoBehaviour<UI>.Instance != null && UI.Resolve<MagnumCargo>() == trade.MyCargo;
-                if (sameSave) trade.Tick();
-                else TradeSession.End();
+                MagnumCargo cargo = SingletonMonoBehaviour<UI>.Instance == null ? null : UI.Resolve<MagnumCargo>();
+                if (trade != null)
+                {
+                    if (cargo == trade.MyCargo) trade.Tick();
+                    else TradeSession.End();
+                }
+                if (Invites.Any) Invites.Tick(cargo);
             }
             catch (Exception e)
             {
                 Debug.LogException(e);
                 TradeSession.End(); // better no trade than one that doesn't follow the cargo
+                Invites.Clear();
             }
         }
 

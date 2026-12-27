@@ -8,8 +8,8 @@ using UnityEngine.UI;
 namespace QuasiTrade
 {
     /// <summary>
-    /// Lists the friends who are in the game, so the player can pick one to trade with.
-    /// Inviting a real friend waits for the Steam connection test. TEST mode adds a pretend one.
+    /// Lists the friends who are in the game, so the player can invite some to trade and see who accepted.
+    /// Friends who invited the player are here too. TEST mode adds pretend friends.
     /// See TradeScreen for why the UIView group is a made-up number.
     /// </summary>
     [UIView((GameLoopGroup)7421, false, false)]
@@ -17,8 +17,6 @@ namespace QuasiTrade
     {
         private const int Rows = 7;
         private const float RefreshSeconds = 3f;
-        private const float PretendAnswerSeconds = 1.5f;
-        private const string PretendName = "Pretend friend";
 
         private readonly List<CommonButton> _rows = new List<CommonButton>();
         private readonly List<RawImage> _pictures = new List<RawImage>();
@@ -28,7 +26,7 @@ namespace QuasiTrade
         private string _notice, _steamProblem;
         private int _page;
         private float _nextRefresh;
-        private float _pretendAnswersAt; // 0 when we haven't invited the pretend friend
+        private int _drawnVersion;
 
         /// <summary>Opens the list. Returns a message for the player, or null if it worked.</summary>
         public static string Open()
@@ -36,7 +34,7 @@ namespace QuasiTrade
             try
             {
                 TradeScreenBuilder.GetOrBuild<FriendScreen>((screen, builder) => screen.Arrange(builder));
-                UI.Chain<FriendScreen>().HideAll().Show();
+                UI.Chain<FriendScreen>().HideAll().Show().Fallback<SpaceHudScreen>(); // see TradeScreen.Open
                 return null;
             }
             catch (Exception e)
@@ -65,22 +63,24 @@ namespace QuasiTrade
         {
             _notice = null;
             _page = 0;
-            _pretendAnswersAt = 0;
+            Invites.SetViewing(true);
             Refresh();
+        }
+
+        private void OnDisable()
+        {
+            Invites.SetViewing(false);
         }
 
         private void Update()
         {
             if (UI.IsAnyShowing(typeof(FriendScreen))) return;
-            float now = Time.unscaledTime;
-            if (_pretendAnswersAt > 0 && now >= _pretendAnswersAt)
+            if (_drawnVersion != Invites.Version)
             {
-                _pretendAnswersAt = 0;
-                _notice = TradeScreen.Open();
-                if (_notice == null) return; // the trade screen has replaced this one
+                _notice = null; // an answer is newer than what we said before
                 Draw();
             }
-            if (now >= _nextRefresh) Refresh();
+            if (Time.unscaledTime >= _nextRefresh) Refresh();
         }
 
         private void Refresh()
@@ -105,18 +105,27 @@ namespace QuasiTrade
             var names = new List<string>();
             var actions = new List<Action>();
             var pictures = new List<Texture2D>();
+            var shown = new HashSet<ulong>();
             if (Settings.TestMode)
             {
-                names.Add(PretendName + (TradeSession.Current == null ? " (TEST)" : " (TEST): trade open"));
-                actions.Add(InvitePretendFriend);
-                pictures.Add(SteamPictures.Mine());
+                for (ulong id = PretendFriends.First; id <= PretendFriends.Last; id++)
+                {
+                    ulong friend = id;
+                    names.Add(PretendFriends.NameOf(friend) + StatusOf(friend));
+                    actions.Add(() => FriendClicked(friend));
+                    pictures.Add(SteamPictures.Mine());
+                }
             }
-            foreach (SteamFriend friend in _friends)
+            // First whoever has an invite, even if Steam doesn't show them in the game right now.
+            var ids = new List<ulong>(Invites.Everyone);
+            foreach (SteamFriend friend in _friends) ids.Add(friend.Id);
+            foreach (ulong id in ids)
             {
-                string name = friend.Name;
-                names.Add(name);
-                actions.Add(() => Say("Can't invite " + name + " yet. Trading over Steam isn't ready."));
-                pictures.Add(SteamPictures.Of(friend.Id));
+                ulong friend = id;
+                if (PretendFriends.Has(friend) || !shown.Add(friend)) continue;
+                names.Add(Invites.NameOf(friend) + StatusOf(friend));
+                actions.Add(() => FriendClicked(friend));
+                pictures.Add(SteamPictures.Of(friend));
             }
 
             // If they don't all fit, the last row turns the page.
@@ -148,9 +157,10 @@ namespace QuasiTrade
                 }
             }
 
-            _message.text = _notice ?? _steamProblem ?? (_friends.Count == 0
+            _message.text = _notice ?? Invites.Message ?? _steamProblem ?? (names.Count == 0
                 ? "None of your Steam friends are in Quasimorph right now."
-                : "Choose who to trade with.");
+                : "Click friends to invite them. You can invite several, then keep playing.");
+            _drawnVersion = Invites.Version;
         }
 
         private void RowClicked(int row)
@@ -165,22 +175,50 @@ namespace QuasiTrade
             Draw();
         }
 
-        private void InvitePretendFriend()
+        private static bool IsTradingWith(ulong friend)
         {
-            if (TradeSession.Current != null)
+            return TradeSession.Current != null && TradeSession.Current.FriendId == friend;
+        }
+
+        private static string StatusOf(ulong friend)
+        {
+            if (IsTradingWith(friend)) return ": trade open";
+            switch (Invites.StateOf(friend))
             {
-                string problem = TradeScreen.Open();
-                if (problem != null) Say(problem);
-                return;
+                case InviteState.Waiting:
+                    return Invites.SeemsUnreachable(friend) ? ": no answer yet" : ": invited, " + Invites.MinutesLeft(friend) + " min";
+                case InviteState.Asked: return ": wants to trade";
+                case InviteState.Ready: return TradeNetwork.IsWaitingForUs(friend) ? ": waiting for you" : ": ready to trade";
+                default: return "";
             }
-            if (_pretendAnswersAt > 0)
+        }
+
+        private void FriendClicked(ulong friend)
+        {
+            string name = Invites.NameOf(friend);
+            if (!IsTradingWith(friend))
             {
-                _pretendAnswersAt = 0;
-                Say("You cancelled the invite.");
-                return;
+                switch (Invites.StateOf(friend))
+                {
+                    case InviteState.None:
+                        Say(Invites.Send(friend) ?? "You invited " + name + ". You can close this and keep playing.");
+                        return;
+                    case InviteState.Asked:
+                        if (!Invites.SayYes(friend)) return; // too late
+                        break;
+                    case InviteState.Waiting:
+                        Invites.Cancel(friend);
+                        Say("You cancelled the invite to " + name + ".");
+                        return;
+                }
+                if (TradeSession.Current != null)
+                {
+                    Say("End your trade with " + TradeSession.Current.FriendName + " first. " + name + " will wait.");
+                    return;
+                }
             }
-            _pretendAnswersAt = Time.unscaledTime + PretendAnswerSeconds;
-            Say("Waiting for " + PretendName + " to accept. Click again to cancel.");
+            string problem = TradeScreen.Open(friend);
+            if (problem != null) Say(problem);
         }
 
         private void Say(string text)

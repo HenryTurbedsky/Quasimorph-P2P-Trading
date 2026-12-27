@@ -9,7 +9,8 @@ namespace QuasiTrade
     {
         private CommonButton _button, _shipButton, _mapButton, _storyButton;
         private ButtonHighlighter _alert; // the glowing frame the game uses for news
-        private bool _alerting, _tradeOpen;
+        private bool _alerting;
+        private string _caption = "Trade";
 
         /// <summary>The game rebuilds the ship view each time the player comes back to the ship.</summary>
         public static void AddTo(SpaceHudScreen hud)
@@ -30,7 +31,10 @@ namespace QuasiTrade
 
         private static void Clicked()
         {
-            string problem = TradeSession.Current != null ? TradeScreen.Open() : FriendScreen.Open();
+            // Go to whichever has the news. If both do, the open trade comes first.
+            TradeSession open = TradeSession.Current;
+            bool toFriends = open == null || Invites.HasNews && !open.HasNews;
+            string problem = toFriends ? FriendScreen.Open() : TradeScreen.Open(open.FriendId);
             if (problem != null) Debug.LogWarning("[QuasiTrade] " + problem);
         }
 
@@ -40,13 +44,15 @@ namespace QuasiTrade
             _button.SetInteractable(_shipButton.IsInteractable);
 
             TradeSession open = TradeSession.Current;
-            if (_tradeOpen != (open != null))
+            int ready = Invites.ReadyCount;
+            string caption = open != null ? "Trade: open" : Invites.AskedCount > 0 ? "Trade: invite" : ready > 0 ? "Trade: " + ready + " ready" : "Trade";
+            if (_caption != caption)
             {
-                _tradeOpen = open != null;
-                _button.SetRawCaption(_tradeOpen ? "Trade: open" : "Trade");
+                _caption = caption;
+                _button.SetRawCaption(caption);
             }
             // Every frame while there's news, because the game switches it off when the button is hidden.
-            bool news = open != null && open.HasNews;
+            bool news = Invites.HasNews || open != null && open.HasNews;
             if (_alert != null && (news || _alerting)) _alert.Highlight(news);
             _alerting = news;
 

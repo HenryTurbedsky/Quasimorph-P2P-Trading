@@ -6,7 +6,33 @@ namespace QuasiTrade
     public enum MessageType : byte
     {
         Hello = 1,
-        HelloReply = 2
+        HelloReply = 2,
+
+        // Invites. The game version goes along, because items differ between versions.
+        Invite = 10,
+        InviteSeen = 11,  // their game got it. The player hasn't answered yet
+        InviteYes = 12,
+        InviteNo = 13,
+
+        // An open trade. See TradeLink. The id says which trade, as the receiver numbers it.
+        Open = 20,
+        Left = 21,        // closed the trade, but can come back
+        Ended = 22,       // no more trading until the next invite
+        Ping = 23,
+        Offer = 24,
+        Accept = 25,
+        TakeBack = 26,
+        Asked = 27,
+        CargoTab = 28,
+        CargoHidden = 29,
+
+        // The swap itself.
+        Prepare = 40,
+        Prepared = 41,
+        Refuse = 42,
+        Commit = 43,
+        Abort = 44,
+        AskOutcome = 45
     }
 
     /// <summary>
@@ -15,7 +41,7 @@ namespace QuasiTrade
     /// </summary>
     public sealed class Message
     {
-        public const ushort CurrentProtocol = 1;
+        public const ushort CurrentProtocol = 2;
         public const int MaxBytes = 64 * 1024;
         private const uint Tag = 0x31505451; // "QTP1"
         private const int MaxVersionLength = 32;
@@ -24,6 +50,7 @@ namespace QuasiTrade
         public MessageType Type;
         public ulong Id;             // a reply carries the id of the message it answers
         public string GameVersion = "";
+        public byte[] Body = new byte[0]; // for trades, see TradeWire
 
         public byte[] ToBytes()
         {
@@ -37,6 +64,8 @@ namespace QuasiTrade
                 string version = GameVersion ?? "";
                 if (version.Length > MaxVersionLength) version = version.Substring(0, MaxVersionLength);
                 writer.Write(version);
+                writer.Write(Body.Length);
+                writer.Write(Body);
                 writer.Flush();
                 return stream.ToArray();
             }
@@ -58,12 +87,14 @@ namespace QuasiTrade
                     var parsed = new Message { Protocol = reader.ReadUInt16() };
                     if (parsed.Protocol == CurrentProtocol)
                     {
-                        byte type = reader.ReadByte();
-                        if (type != (byte)MessageType.Hello && type != (byte)MessageType.HelloReply) return false;
-                        parsed.Type = (MessageType)type;
+                        parsed.Type = (MessageType)reader.ReadByte();
+                        if (!System.Enum.IsDefined(typeof(MessageType), parsed.Type)) return false;
                         parsed.Id = reader.ReadUInt64();
                         parsed.GameVersion = reader.ReadString();
                         if (parsed.GameVersion.Length > MaxVersionLength) return false;
+                        int length = reader.ReadInt32();
+                        if (length < 0 || length != data.Length - reader.BaseStream.Position) return false;
+                        parsed.Body = reader.ReadBytes(length);
                     }
                     message = parsed;
                     return true;

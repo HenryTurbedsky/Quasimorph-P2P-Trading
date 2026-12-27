@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace QuasiTrade.Tests
 {
-    internal static class Program
+    internal static partial class Program
     {
         private sealed class Player
         {
@@ -62,6 +62,22 @@ namespace QuasiTrade.Tests
                 ("a fair room locks every trade in it", FairRooms),
                 ("the room list can show only fair rooms", RoomList),
                 ("Steam names are safe to show", SafeNames),
+                ("several friends can be invited at once", SeveralInvites),
+                ("only an invited friend can accept", UninvitedAccept),
+                ("invites run out, but a yes stays", InvitesRunOut),
+                ("invites are limited and not repeated", InviteLimits),
+                ("a friend can invite us", InvitedByFriend),
+                ("trade messages survive the trip", WireRoundTrip),
+                ("bad trade messages are refused", WireRefusesBad),
+                ("a cargo tab always fits in a message", BigCargoTab),
+                ("two games swap once both accept", SwapWorks),
+                ("offers made before the other joins arrive", JoinLate),
+                ("taking back an accept in time stops the swap", TakeBackInTime),
+                ("a changed cargo stops the swap for both", CargoChangedStopsSwap),
+                ("a lost answer is asked for again", LostCommit),
+                ("late messages from an old trade do nothing", OldTradeIgnored),
+                ("nothing moves while an item is dragged", DragDelaysSwap),
+                ("both swap the same, or neither, whatever is lost", SwapFuzz),
             };
 
             int failed = 0;
@@ -189,7 +205,7 @@ namespace QuasiTrade.Tests
         {
             var world = new World();
             var a = new Player(world, 1);
-            a.Transport.Receive(2, new Message { Protocol = 2, Type = MessageType.Hello }.ToBytes());
+            a.Transport.Receive(2, new Message { Protocol = Message.CurrentProtocol + 1, Type = MessageType.Hello }.ToBytes());
             Check(a.Last.Contains("different version"), a.Last);
             Check(world.Network.InFlight == 0, "answered an incompatible mod");
         }
@@ -239,9 +255,9 @@ namespace QuasiTrade.Tests
         private static void TradeNeedsBoth()
         {
             var deal = DealWithOffers();
-            Check(deal.AcceptMine() && !deal.Done, "done after one accept");
-            Check(deal.TakeBackMine() && TheyAcceptNow(deal) && !deal.Done, "done after I took mine back");
-            Check(deal.AcceptMine() && deal.Done, "not done after both accepts");
+            Check(deal.AcceptMine() && !deal.Agreed, "done after one accept");
+            Check(deal.TakeBackMine() && TheyAcceptNow(deal) && !deal.Agreed, "done after I took mine back");
+            Check(deal.AcceptMine() && deal.Agreed && !deal.Done, "not done after both accepts");
         }
 
         private static void ChangeClearsAccepts()
@@ -271,14 +287,24 @@ namespace QuasiTrade.Tests
             var deal = new TradeDeal();
             Check(!deal.AcceptMine() && !TheyAcceptNow(deal), "accepted an empty trade");
             deal.ChangeMine(false);
-            Check(deal.AcceptMine() && TheyAcceptNow(deal) && deal.Done, "couldn't give a gift");
+            Check(deal.AcceptMine() && TheyAcceptNow(deal) && deal.Agreed, "couldn't give a gift");
         }
 
         private static void FinishedTrade()
         {
             var deal = DealWithOffers();
+            Check(!deal.Lock() && !deal.Finish(), "traded before both accepted");
             deal.AcceptMine();
             TheyAcceptNow(deal);
+            Check(deal.Lock() && !deal.ChangeMine(true) && !deal.ChangeTheirs(true) && !deal.TakeBackMine() && !deal.TakeBackTheirs(),
+                "changed during the swap");
+            deal.CallOff();
+            Check(!deal.IAccepted && !deal.TheyAccepted && deal.ChangeMine(false), "still locked after it was called off");
+            deal.AcceptMine();
+            TheyAcceptNow(deal);
+            Check(deal.Finish() && !deal.Finish(), "finished twice");
+            deal.CallOff();
+            deal.ForgetTheirs();
             Check(!deal.ChangeMine(true) && !deal.ChangeTheirs(true) && !deal.TakeBackMine() && deal.Done,
                 "a finished trade changed");
         }
@@ -435,6 +461,54 @@ namespace QuasiTrade.Tests
             Check(fair.ShowInList(true) && !open.ShowInList(true), "the filter doesn't work");
             Check(fair.ShowInList(false) && open.ShowInList(false), "hid rooms without the filter");
             Check(!hidden.ShowInList(true) && !hidden.ShowInList(false), "listed a private room");
+        }
+
+        private static void SeveralInvites()
+        {
+            var invites = new InviteList();
+            Check(invites.Send(1, 0) && invites.Send(2, 0) && invites.Send(3, 0), "all three are invited");
+            Check(invites.Accept(3, 5) && invites.Accept(1, 9), "two can accept");
+            Check(invites.StateOf(1) == InviteState.Ready && invites.StateOf(3) == InviteState.Ready, "both are ready");
+            Check(invites.StateOf(2) == InviteState.Waiting, "the other is still waiting");
+            Check(invites.Remove(1) && invites.StateOf(1) == InviteState.None, "one is done");
+            Check(invites.StateOf(3) == InviteState.Ready, "the next one is still ready");
+        }
+
+        private static void UninvitedAccept()
+        {
+            var invites = new InviteList();
+            Check(!invites.Accept(1, 0), "never invited");
+            invites.Send(1, 0);
+            invites.Remove(1);
+            Check(!invites.Accept(1, 1) && invites.StateOf(1) == InviteState.None, "invite was cancelled");
+            invites.Send(1, 2);
+            Check(invites.Accept(1, 3) && !invites.Accept(1, 4), "a second yes changes nothing");
+        }
+
+        private static void InvitesRunOut()
+        {
+            const double end = InviteList.LastsSeconds;
+            var invites = new InviteList();
+            invites.Send(1, 0);
+            invites.Send(2, 0);
+            invites.Send(3, 100);
+            invites.Accept(2, 50);
+            Check(invites.RemoveExpired(end - 1).Count == 0, "not yet");
+            Check(!invites.Accept(1, end), "too late to accept");
+            List<ulong> expired = invites.RemoveExpired(end);
+            Check(expired.Count == 1 && expired[0] == 1, "only the old unanswered one ran out");
+            Check(invites.StateOf(2) == InviteState.Ready && invites.StateOf(3) == InviteState.Waiting, "the others stay");
+            Check(invites.Send(1, end) && invites.SecondsLeft(1, end) == end, "can be invited again");
+        }
+
+        private static void InviteLimits()
+        {
+            var invites = new InviteList();
+            for (ulong friend = 1; friend <= InviteList.Limit; friend++) Check(invites.Send(friend, 0), "there's room");
+            Check(!invites.Send(99, 0) && invites.StateOf(99) == InviteState.None, "the list is full");
+            Check(!invites.Send(1, 60) && invites.SecondsLeft(1, 60) == InviteList.LastsSeconds - 60, "asking twice doesn't restart the time");
+            invites.Remove(1);
+            Check(invites.Send(99, 0), "room again");
         }
 
         private static void SafeNames()

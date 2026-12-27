@@ -44,9 +44,9 @@ namespace QuasiTrade
                 add(nameof(Settings.FairInPublic), Settings.FairInPublic, true, "Trade rooms", "Only fair trades: public rooms",
                     fairHelp + "Rooms aren't in the mod yet, so this does nothing for now.");
                 add(nameof(Settings.FairInPrivate), Settings.FairInPrivate, false, "Trade rooms", "Only fair trades: private rooms",
-                    fairHelp + "Trades with the pretend friend count as private.");
+                    fairHelp + "Trades between friends count as private.");
                 add(nameof(Settings.TestMode), Settings.TestMode, false, "Testing", "TEST mode",
-                    "Lets you try the trade screen with a pretend friend by pressing F9 on the ship. No items change hands.");
+                    "Adds pretend friends to the friend list, to try trading on your own. No items change hands with them.");
                 MethodInfo onSaved = typeof(ModConfigMenuLink).GetMethod(nameof(Saved), BindingFlags.Static | BindingFlags.NonPublic);
                 register.Invoke(null, new object[] { "QuasiTrade", settings, Delegate.CreateDelegate(saved, onSaved) });
             }

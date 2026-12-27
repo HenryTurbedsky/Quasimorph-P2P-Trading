@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
+using MGSC;
 using Steamworks;
 using UnityEngine;
 
 namespace QuasiTrade
 {
-    /// <summary>Plain test window. F8 opens and closes it. F9 opens the trade screen.</summary>
+    /// <summary>Plain test window. F8 opens and closes it.</summary>
     public sealed class TestWindow : MonoBehaviour
     {
         private const int WindowId = 742101;
@@ -17,6 +18,7 @@ namespace QuasiTrade
         private List<SteamFriend> _friends = new List<SteamFriend>();
         private SteamTransport _transport;
         private HelloSession _session;
+        private SteamCheck _check;
         private Rect _rect = new Rect(40, 40, 460, 420);
         private Vector2 _scroll;
         private bool _open;
@@ -41,6 +43,7 @@ namespace QuasiTrade
             {
                 _transport.Poll();
                 _session.Tick();
+                _check.Tick();
                 if (_open && now >= _nextRefresh)
                 {
                     _nextRefresh = now + RefreshSeconds;
@@ -61,17 +64,26 @@ namespace QuasiTrade
             {
                 _transport = new SteamTransport();
                 _session = new HelloSession(_transport, Application.version,
-                    () => Time.realtimeSinceStartup, SteamFriendList.NameOf, Report);
+                    () => Time.realtimeSinceStartup, NameOf, Report);
+                TradeNetwork.Start(_transport, SteamUser.GetSteamID().m_SteamID);
+                _check = new SteamCheck(_session, () => Time.realtimeSinceStartup, Report);
                 Report("Ready. Signed in to Steam as " + SteamFriends.GetPersonaName() + ".");
             }
             catch (Exception e)
             {
                 _transport = null;
                 _session = null;
+                _check = null;
                 if (_reportedNotReady) return;
                 _reportedNotReady = true;
                 Report("Waiting for Steam... (" + e.Message + ")");
             }
+        }
+
+        private static string NameOf(ulong id)
+        {
+            // From SteamCheck. It mustn't look as if a friend answered.
+            return id == SteamUser.GetSteamID().m_SteamID ? "your own game" : SteamFriendList.NameOf(id);
         }
 
         private void OnGUI()
@@ -82,16 +94,6 @@ namespace QuasiTrade
                 _open = !_open;
                 _nextRefresh = 0;
                 e.Use();
-            }
-            else if (e.type == EventType.KeyDown && e.keyCode == KeyCode.F9)
-            {
-                e.Use();
-                string problem = TradeScreen.Toggle();
-                if (problem != null)
-                {
-                    Report(problem);
-                    _open = true;
-                }
             }
             if (_open) _rect = GUILayout.Window(WindowId, _rect, DrawWindow, "QuasiTrade connection test (F8)");
         }
@@ -110,10 +112,46 @@ namespace QuasiTrade
                 GUI.enabled = true;
             }
             GUILayout.EndScrollView();
-            if (Settings.TestMode)
-                GUILayout.Label("TEST mode is on. On the ship, click Trade or press F9 to trade with a pretend friend.");
+            GUI.enabled = _check != null && !_check.Running;
+            if (GUILayout.Button("Test Steam on my own (opens a public room for a few seconds)")) _check.Start();
+            GUI.enabled = true;
+            if (GUILayout.Button("Check which of my items can be traded (moves nothing)")) CheckItems();
             foreach (string line in _lines) GUILayout.Label(line);
             GUI.DragWindow();
+        }
+
+        /// <summary>Tries every stack in the ship cargo the way a real trade would. Load a save first.</summary>
+        private void CheckItems()
+        {
+            try
+            {
+                var cargo = UI.Resolve<MagnumCargo>();
+                if (cargo == null)
+                {
+                    Report("Load a save first.");
+                    return;
+                }
+                int stacks = 0;
+                var problems = new HashSet<string>();
+                foreach (ItemStorage tab in new List<ItemStorage>(cargo.ShipCargo) { cargo.FridgeStorage })
+                {
+                    foreach (BasePickupItem item in tab.Items)
+                    {
+                        stacks++;
+                        string problem = StackCodec.WhyNot(item, item.StackCount);
+                        if (problem != null && problems.Add(item.Id + ": " + problem))
+                            Debug.Log("[QuasiTrade] " + item.Id + ": " + problem);
+                    }
+                }
+                Report("Checked " + stacks + " stacks. " + (problems.Count == 0
+                    ? "All of them can be traded."
+                    : problems.Count + " kinds can't be traded. The game log says why."));
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                Report("The check failed: " + e.Message);
+            }
         }
 
         private void Report(string text)
@@ -125,6 +163,7 @@ namespace QuasiTrade
 
         private void OnDestroy()
         {
+            if (_check != null) _check.Dispose();
             if (_transport != null) _transport.Dispose();
         }
     }

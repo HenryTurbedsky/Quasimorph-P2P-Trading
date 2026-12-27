@@ -6,7 +6,8 @@ namespace QuasiTrade
 {
     /// <summary>
     /// Sends messages through Steam's own peer-to-peer network, using the Steam
-    /// connection the game already has open. Only Steam friends are accepted.
+    /// connection the game already has open. Only Steam friends are accepted, and the
+    /// player themself, for SteamCheck.
     /// </summary>
     public sealed class SteamTransport : IPeerTransport, IDisposable
     {
@@ -29,9 +30,9 @@ namespace QuasiTrade
             _onFailed = Callback<SteamNetworkingMessagesSessionFailed_t>.Create(OnSessionFailed);
         }
 
-        public static bool IsFriend(ulong peer)
+        private static bool IsAllowed(ulong peer)
         {
-            return SteamFriends.GetFriendRelationship(new CSteamID(peer))
+            return peer == SteamUser.GetSteamID().m_SteamID || SteamFriends.GetFriendRelationship(new CSteamID(peer))
                 == EFriendRelationship.k_EFriendRelationshipFriend;
         }
 
@@ -86,7 +87,7 @@ namespace QuasiTrade
                     _inbox[i] = IntPtr.Zero;
                 }
 
-                if (data != null && IsFriend(sender) && Received != null) Received(sender, data);
+                if (data != null && IsAllowed(sender) && Received != null) Received(sender, data);
             }
         }
 
@@ -99,7 +100,7 @@ namespace QuasiTrade
         private void OnSessionRequest(SteamNetworkingMessagesSessionRequest_t request)
         {
             SteamNetworkingIdentity identity = request.m_identityRemote;
-            if (IsFriend(identity.GetSteamID64()))
+            if (IsAllowed(identity.GetSteamID64()))
                 SteamNetworkingMessages.AcceptSessionWithUser(ref identity);
             else
                 SteamNetworkingMessages.CloseSessionWithUser(ref identity);
@@ -109,7 +110,8 @@ namespace QuasiTrade
         {
             SteamNetworkingIdentity identity = failure.m_info.m_identityRemote;
             if (Failed != null)
-                Failed(identity.GetSteamID64(), "Steam code " + (int)failure.m_info.m_eEndReason);
+                Failed(identity.GetSteamID64(), "Steam code " + failure.m_info.m_eEndReason
+                    + ", state " + failure.m_info.m_eState + ". " + failure.m_info.m_szEndDebug);
         }
 
         private static SteamNetworkingIdentity IdentityOf(ulong peer)

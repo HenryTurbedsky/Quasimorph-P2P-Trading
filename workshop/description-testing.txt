@@ -2,24 +2,34 @@
 [b]This is a temporary test item, not the finished mod.[/b] It may break, and it will be replaced by a separate public item later. When that happens, unsubscribe from this one and subscribe to the new one.
 
 [h1]QuasiTrade[/h1]
-A mod that will let Steam friends trade items between their single-player games.
+A mod that lets Steam friends trade items between their single-player games.
 
-[b]This is an early test version. You can't trade with real players yet.[/b] You can try the whole trade screen with a pretend friend, and help test the Steam connection between two games.
+[b]This is an early test version. Trading with friends is new and has hardly been tested.[/b] Items really change hands, so use a new save slot, not one you care about. You can also try it alone with a pretend friend.
 
 [h2]What works now[/h2]
 [list]
 [*]A Trade button above Spacecraft, with a list of your Steam friends who are in the game
-[*]The trade screen, using your real ship cargo: drag items to offer them, or browse the pretend friend's cargo and ask for things
+[*]The trade screen, using your real ship cargo: drag items to offer them, or browse your friend's cargo and ask for things
 [*]Trades stay open while you keep playing
 [*]An option to only accept trades that are about even in value
 [/list]
 
-[h2]Try it[/h2]
+[h2]Trade with a friend[/h2]
+[olist]
+[*]You both need the same version of this mod and of the game, and to be Steam friends. Both load a save.
+[*]One of you clicks Trade above Spacecraft on the main ship view, then the other's name.
+[*]The other's Trade button lights up. They click it, then your name, to open the trade. Then click them to open it too.
+[*]Offer items. When both of you press Accept, the items swap and both games save.
+[/olist]
+Quest items can't be traded, and some special items can't yet. Don't close the game while it says "Finishing...".
+
+[h2]Try it alone[/h2]
 [olist]
 [*]Turn on TEST mode. With [url=https://github.com/Crynano/Mod-Configuration-Menu]Mod Configuration Menu[/url], which is optional, it's under MODS > QuasiTrade in the main menu. The [url=https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading#settings]project page[/url] explains how to do it without.
-[*]Load a save. On the main ship view, click Trade, then Pretend friend.
+[*]Load a save. On the main ship view, click Trade, then Pretend friend to invite them.
+[*]When they accept, click them again to trade.
 [/olist]
-No items change hands, but sorting, dragging and splitting there do rearrange your real cargo. Use a new save slot to be safe.
+No items change hands with a pretend friend, but sorting, dragging and splitting there do rearrange your real cargo. Use a new save slot to be safe.
 
 [h2]Help test the connection[/h2]
 [olist]
@@ -29,10 +39,13 @@ No items change hands, but sorting, dragging and splitting there do rearrange yo
 [/olist]
 
 [h2]What it sends[/h2]
-The mod uses Steam's own networking and has no server. For now it only sends a short hello, with your game version, to a friend when you click "Say hello to...", and answers hellos from your Steam friends. It ignores everyone else.
+The mod uses Steam's own networking and has no server. It only talks to your Steam friends and ignores everyone else. It sends invites with your game version, and during a trade your offers, requests and, unless you turn off Share my cargo, what's in your ship cargo. The F8 window sends a short hello when you click "Say hello to...". If you click "Test Steam on my own" in the F8 window, it also opens a public Steam room for a few seconds to see if it can be found. Nobody can trade or send you anything through it.
 
 [h2]Code and problems[/h2]
 All the code is on [url=https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading]GitHub[/url], where you can also report problems.
 If you installed the mod by hand before, delete that folder, or the mod may run twice.
+
+[h2]Special thanks[/h2]
+[b]NBK_RedSpy[/b], for testing and advice.
 
 Needs Quasimorph 1.1. This is a fan project, not made or endorsed by Magnum Scriptum.

@@ -96,6 +96,8 @@ namespace QuasiTrade
                 return;
             }
 
+            if (message.Type != MessageType.HelloReply) return; // about a trade, see TradeNetwork
+
             // A reply only counts if we asked this exact player this exact question.
             Pending pending;
             if (!_pending.TryGetValue(message.Id, out pending) || pending.Peer != peer) return;

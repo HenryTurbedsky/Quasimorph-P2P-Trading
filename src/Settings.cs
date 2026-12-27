@@ -28,14 +28,16 @@ namespace QuasiTrade
         /// <summary>The same for private rooms. Off by default, so friends can give gifts.</summary>
         public static bool FairInPrivate { get; private set; }
 
-        private static string FilePath
+        public static string Folder
         {
             get
             {
                 return Path.GetFullPath(Path.Combine(
-                    Application.persistentDataPath, "..", "Quasimorph_ModConfigs", "QuasiTrade", "config.json"));
+                    Application.persistentDataPath, "..", "Quasimorph_ModConfigs", "QuasiTrade"));
             }
         }
+
+        private static string FilePath { get { return Path.Combine(Folder, "config.json"); } }
 
         public static bool FairTradesOnly(RoomAccess access)
         {

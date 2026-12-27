@@ -33,44 +33,29 @@ namespace QuasiTrade
         private readonly SlotMarkers _markers = new SlotMarkers();
         private ItemPanel _minePanel, _theirsPanel;
         private TextMeshProUGUI _cargoTitle, _message;
-        private CommonButton _acceptButton, _myCargoButton, _friendCargoButton;
+        private CommonButton[] _pretendButtons;
+        private CommonButton _acceptButton, _myCargoButton, _friendCargoButton, _friendsButton;
         private CanvasGroup _group;
 
         private TradeSession _trade;
-        private int _drawnVersion;
+        private int _drawnVersion, _friendTabsVersion;
         private ItemStorage _myPictures, _theirPictures;
         private BasePickupItem _held;
 
-        /// <summary>F9 in TEST mode. Returns a message for the player, or null if it worked.</summary>
-        public static string Toggle()
+        /// <summary>Opens the current trade, or starts one with this friend. Returns a message for the player, or null if it worked.</summary>
+        public static string Open(ulong friend)
         {
-            if (SingletonMonoBehaviour<UI>.Instance == null) return "The game isn't ready yet.";
-            if (UI.IsShowing<TradeScreen>())
-            {
-                UI.Back();
-                return null;
-            }
-
-            // Only from the plain ship view, so no other screen is part-way through moving items.
-            if (!UI.IsShowing<SpaceHudScreen>() || UI.IsAnyShowing(typeof(SpaceHudScreen)))
-                return "Go to the main ship view first, with no other screen open.";
-            return Open();
-        }
-
-        /// <summary>Opens the current trade, or starts one. Returns a message for the player, or null if it worked.</summary>
-        public static string Open()
-        {
-            // There's only the pretend friend to trade with until trading over Steam is built.
-            if (!Settings.TestMode)
-                return "Trading isn't ready yet. To try it with a pretend friend, turn on TEST mode in the mod settings.";
+            if (PretendFriends.Has(friend) && !Settings.TestMode)
+                return "To trade with a pretend friend, turn on TEST mode in the mod settings.";
             var cargo = UI.Resolve<MagnumCargo>();
             if (cargo == null) return "Ship cargo isn't loaded yet.";
 
             try
             {
                 TradeScreen screen = TradeScreenBuilder.GetOrBuild<TradeScreen>((s, builder) => s.Arrange(builder));
-                screen.Load(TradeSession.Current ?? TradeSession.Start(cargo));
-                UI.Chain<TradeScreen>().HideAll().Show();
+                screen.Load(TradeSession.Current ?? TradeSession.Start(cargo, friend));
+                // Back goes to the ship. Otherwise this and the friend list could lead back to each other forever.
+                UI.Chain<TradeScreen>().HideAll().Show().Fallback<SpaceHudScreen>();
                 return null;
             }
             catch (Exception e)
@@ -100,10 +85,14 @@ namespace QuasiTrade
             _acceptButton = builder.AddButton("Accept", right, -106, 150, AcceptClicked);
             builder.AddButton("End trade", right, -124, 150, EndTrade);
 
-            // Stand-ins for the other player until real trading works.
-            builder.AddButton("Friend accepts", left - 61, -106, 114, () => _trade.FriendAccepts());
-            builder.AddButton("Friend changes", left + 61, -106, 114, () => _trade.FriendChanges());
-            builder.AddButton("Friend asks", left - 61, -124, 114, () => _trade.FriendAsks());
+            // For practice trades: make the pretend friend do something.
+            _pretendButtons = new[]
+            {
+                builder.AddButton("Friend accepts", left - 61, -106, 114, () => _trade.FriendAccepts()),
+                builder.AddButton("Friend changes", left + 61, -106, 114, () => _trade.FriendChanges()),
+                builder.AddButton("Friend asks", left - 61, -124, 114, () => _trade.FriendAsks())
+            };
+            _friendsButton = builder.AddButton("Friends", left + 61, -124, 114, OpenFriends);
 
             _group = GetComponent<CanvasGroup>();
             if (_group == null) _group = gameObject.AddComponent<CanvasGroup>();
@@ -121,6 +110,7 @@ namespace QuasiTrade
             if (_trade != trade) _openTabs.Clear();
             _trade = trade;
             _held = null;
+            foreach (CommonButton button in _pretendButtons) button.gameObject.SetActive(trade.Link == null);
             DrawOffers();
             ShowCargo(trade.MyCargo);
         }
@@ -140,21 +130,36 @@ namespace QuasiTrade
 
         private void AcceptClicked()
         {
-            if (_trade.Deal.Done) Load(StartNew());
+            if (_trade.Deal.Done && !PretendFriends.Has(_trade.FriendId) && Invites.StateOf(_trade.FriendId) != InviteState.Ready)
+                _trade.Say(_trade.FriendName + " left. Invite them again to trade more.");
+            else if (_trade.Deal.Done) Load(StartNew());
             else _trade.AcceptOrTakeBack();
         }
 
         private TradeSession StartNew()
         {
-            TradeSession trade = TradeSession.Start(_trade.MyCargo);
+            TradeSession trade = TradeSession.Start(_trade.MyCargo, _trade.FriendId);
             trade.SetViewing(true);
             return trade;
         }
 
         private void EndTrade()
         {
+            if (_trade.Busy)
+            {
+                _trade.Say("Finishing the trade. One moment.");
+                return;
+            }
             TradeSession.End();
-            UI.Back(true);
+            Invites.Forget(_trade.FriendId);
+            // If someone else is waiting, show them.
+            if (Invites.ReadyCount == 0 || FriendScreen.Open() != null) UI.Back(true);
+        }
+
+        private void OpenFriends()
+        {
+            string problem = FriendScreen.Open();
+            if (problem != null) _trade.Say(problem);
         }
 
         private bool ShowingFriend { get { return _magnumCargo == _trade.FriendCargo; } }
@@ -164,6 +169,11 @@ namespace QuasiTrade
         {
             // First, while the panel still points at our cargo: this puts back an item being dragged.
             UI.Drag.Disable();
+            _friendTabsVersion = _trade.FriendTabsVersion;
+            if (cargo == _trade.FriendCargo && !_trade.IAsked.Shared && !_trade.Deal.Done)
+                _trade.Say(_trade.Link.Joined
+                    ? _trade.FriendName + " doesn't share their cargo. You only see what they offer."
+                    : _trade.FriendName + " hasn't opened the trade yet.");
 
             ItemStorage lastTab;
             _openTabs.TryGetValue(cargo, out lastTab);
@@ -259,6 +269,7 @@ namespace QuasiTrade
             if (Input.GetMouseButtonDown(0) && !UI.Drag.IsDragging) Click(SlotUnderMouse());
             if (_drawnVersion == _trade.Version) return;
             DrawOffers();
+            if (ShowingFriend && _friendTabsVersion != _trade.FriendTabsVersion) ShowCargo(_trade.FriendCargo);
             RefreshView();
         }
 
@@ -341,11 +352,13 @@ namespace QuasiTrade
             TradeDeal deal = _trade.Deal;
             _minePanel.Title.text = Title("You give ", _trade.MyOffer, deal.IAccepted);
             _theirsPanel.Title.text = Title("Friend gives ", _trade.TheirOffer, deal.TheyAccepted);
-            _acceptButton.SetRawCaption(deal.Done ? "New trade" : deal.IAccepted ? "Take back accept" : "Accept");
+            _acceptButton.SetRawCaption(deal.Done ? "New trade" : deal.Locked ? "Finishing..." : deal.IAccepted ? "Take back accept" : "Accept");
             int asked = _trade.TheyAsked.Count;
             _myCargoButton.SetRawCaption(asked == 0 ? "My cargo" : "My cargo: " + asked + " asked");
             _myCargoButton.SetHighlighted(!ShowingFriend);
             _friendCargoButton.SetHighlighted(ShowingFriend);
+            int ready = Invites.ReadyCount;
+            _friendsButton.SetRawCaption(ready == 0 ? "Friends" : "Friends: " + ready + " ready");
             _message.text = _trade.Message;
             _drawnVersion = _trade.Version;
         }

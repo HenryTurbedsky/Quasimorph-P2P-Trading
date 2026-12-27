@@ -62,7 +62,7 @@ namespace QuasiTrade
             return pieces;
         }
 
-        private static MagnumCargoTab FriendTab(MagnumCargoTab ours)
+        public static MagnumCargoTab FriendTab(MagnumCargoTab ours)
         {
             return new MagnumCargoTab { DefaultNameTag = ours.DefaultNameTag, SortTemporarilyBlocked = true };
         }
