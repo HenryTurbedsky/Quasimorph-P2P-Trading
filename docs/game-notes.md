@@ -25,6 +25,8 @@ To look for yourself, decompile `Quasimorph_Data\Managed\Assembly-CSharp.dll` wi
 - `EndDrag` puts an item back where it was if `CanDropItemInStorage` says no.
 - The game creates `MagnumCargo` only when a game starts or loads, so item references stay good through missions.
 - Harmony 2.4.3 ships with the game as `0Harmony.dll`.
+- `ScreenWithShipCargo.DragControllerShowContextMenuCallback` fills the right-click menu, and `ContextMenuOnCmdSelected` ignores commands it doesn't know. Every merge of stacks goes through `ItemInteractionSystem.Merge`.
+- Items can be two cells wide (`InventoryWidthSize`). Loading a save makes new item objects.
 - Sorting can join a stack to another. The joined item leaves the cargo and its `Storage` becomes null.
 - `BasePickupItem.LockCounter` is the game's reload timer: turns left until a weapon is loaded, during missions. Backpacks and vests holding a reloading weapon get locked too. Nothing on the ship counts it down for cargo, and disassembling from the ship menu, recycling and sorting don't check it. It's also saved with the item, so don't use it for offers.
 

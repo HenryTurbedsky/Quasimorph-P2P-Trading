@@ -10,9 +10,14 @@ README.md has the roadmap and build commands. docs/game-notes.md has what we kno
 - Only Steam friends are accepted for now. Trade rooms are planned: a Steam lobby where people see each other, with trades still between two people. Private rooms (invite only) are the default. Public ones need the `PublicRooms` setting, which is off by default.
 - Trading will only be allowed on the ship, not during missions.
 - "Only fair trades" protects a player's own save: they can't accept if the two sides differ by more than 20% (smaller side against larger), using the prices in their own game. On by default in public rooms, off in private ones. A room can also be locked to fair trades when it's made. The lock binds everyone in it, can't change later, and shows in the public room list, which can filter by it. A new room starts with its maker's own setting. We don't try to detect items made with console commands.
-- The other player in a trade can see your cargo and ask for items. The `ShareCargo` setting turns that off. It's on by default.
+- Players put up to 40 cells of items (8x5, like a cargo tab) up for trade, on the "Select items for trading" page (a click selects) or with right-click, Trade in the normal cargo. On that page items can be moved but not used, and there's no trash can. Only cargo and fridge items count, never a character's or a container's. Friends see only those. The items are locked in the cargo, and the player can change their order. `ShowEntireCargo`, off by default, shows friends the rest too.
+- Clicking a friend's item for trade puts it straight in their offer. From the rest of their cargo it's only a request. Any change to an offer takes back both accepts.
+- Taking an item out of the items for trade also takes it out of an open offer.
+- Ongoing trades say Invited, Wants to trade, Waiting for you or Waiting for them. It's our turn if they accepted, if we offer nothing, or if both offered and nobody accepted.
+- Agreed but not built: several trades open at once, even with the same items (the first to finish wins, and the item leaves the other trades). Showing if the other player is on a run. Their picture, name and top faction's icon on the trade screen.
+- Agreed for rooms ("trade signals", not built): a 4-digit trade frequency (not a password), labels from the game's item types and factions, "looking for" up to 3, everyone's first 3 items for trade, "Broadcast by" with a faction icon, a button for Steam's own friend request window. No chat, because of moderation. With fair trades only on, don't even show the option, and only show fair signals. Orbits and ship upgrades may come later.
 - MCM (Mod Configuration Menu) is optional, so players don't need it installed. We keep settings in our own file and only link to MCM if it's there.
-- Everything with the pretend friend is behind TEST mode, a setting that's off by default.
+- Everything with the pretend friend is behind TEST mode, a setting that's off by default. `SwapWithPretendFriends` ("Trade items with fake players", also off) makes those trades really swap items and save, through the same code as a real trade, and then counts the cargo. It doesn't test Steam, the messages or the other player's side.
 - Players pick a friend in the game's own UI: a Trade button above Spacecraft on the ship view, then a list of Steam friends in the game. The F8 window is only for testing.
 - "QuasiTrade" is a working title for the mod. The repository is Quasimorph-P2P-Trading, and it is public.
 
@@ -22,12 +27,16 @@ README.md has the roadmap and build commands. docs/game-notes.md has what we kno
 - A friends-only test item is on the Workshop: id 3863979487, titled TESTING. The public launch will be a separate new item, once real trades work. See "Publishing to the Workshop" in docs/game-notes.md.
 - The solo Steam test ran in the game on 2026-12-26. Steam lets this game connect players, its relays can be reached, and a public room can be made and found by a search. A hello to ourselves arrived and was read correctly, but Steam also reported the link failed (code 0), so no reply came back. Probably because both ends are the same player. Not proven.
 - On 2026-12-26 a hello from another player (NBK_RedSpy) arrived in Henry's game, and Henry's log says "CONNECTED: nbk_redspy answered in 751 ms". So two players can reach each other through Steam, both ways.
-- Real trading is written (0.2.0, protocol 2): invites, shared cargo, offers, requests, the swap and saving. It has passed the tests with a fake network, but has NOT been tried in the game, alone or with a friend. 0.1.1 can't talk to it, so testers need the new version.
+- Real trading is written (0.2.0, protocol 2): invites, shared cargo, offers, requests, the swap and saving. It has passed the tests with a fake network, but has NOT been tried with a friend. Alone, the swap itself worked (see below). 0.1.1 can't talk to it, so testers need the new version.
 - On 2026-12-26 the F8 button "Check which of my items can be traded" ran on Henry's cargo. Everything could be traded except quest items, as intended.
 - NBK_RedSpy is thanked in the README and on the Workshop pages, for testing and advice. Keep that.
-- The trade screen works in the game with one pretend friend: cargo tabs, offers, accepts, browsing, requests and TEST mode. It shows the real cargo, with the game's own dragging and stack splitting, and offers only point at items.
+- Up to 0.2.0, the trade screen worked in the game with one pretend friend, on the real cargo with dragging. 0.3.0 replaced that with clicking pictures of items for trade.
 - An open trade survives closing the screen and going on missions, but not loading a save or quitting. Leaving the screen takes back the player's accept. Offered items are reserved on the game's own screens. The user tried this build and said it works, but didn't report on missions or loading a save separately.
+- On 2026-12-26 a test trade with a pretend friend really swapped 5 items for others in the game, and the cargo was counted exactly right afterwards. So removing, making and saving items works on one side.
+- The user wants no message line or hints under the friend list. What happened goes at the right of the friend's row.
 - Inviting several people is built with four pretend friends who answer differently. The user hasn't reported on it yet.
+- 0.2.1 adds "Show all friends", because Steam hides the game of friends with private game details. Inviting such a friend hasn't been tried. We don't quietly ask all friends whether they're playing, because that would tell on people who hide it.
+- 0.3.0 adds the hub, items for trade, right-click Trade and the locks. The user has used the hub, selecting items and a pretend trade in the game. Not tried with a second player. README and Workshop texts describe it. The README's screenshot is still an old one.
 - Next: a two-player trade with new save slots.
 
 ## Code map
@@ -35,6 +44,12 @@ README.md has the roadmap and build commands. docs/game-notes.md has what we kno
 - `src/Plugin.cs`: entry point, called by the game after configs load
 - `src/TestWindow.cs`: temporary F8 window and Steam start-up
 - `src/TradeButton.cs`: the Trade button on the ship view, a copy of the Spacecraft button
+- `src/HubScreen.cs`: where the Trade button leads. Ongoing trades on the left, items for trade on the right
+- `src/SelectScreen.cs`: the page to select items for trading. The only one of our screens that shows the real cargo and allows dragging
+- `src/TradeItems.cs`: the items for trade in this save, their locks, and our file that remembers them. Must never move an item
+- `src/TradeSelection.cs`: which items are for trade and their places in the grid. Tested, no game types
+- `src/TradeTurn.cs`: whose turn it is in a trade. Tested, no game types
+- `src/TradeMenu.cs`: our commands in the game's right-click menu
 - `src/FriendScreen.cs`: the list of friends to invite, plus the pretend friends in TEST mode
 - `src/InviteList.cs`: who was invited, who invited us and who accepted, with time limits. Tested, no game types
 - `src/Invites.cs`: open invites to and from friends, their news and pop-ups
@@ -50,8 +65,8 @@ README.md has the roadmap and build commands. docs/game-notes.md has what we kno
 - `src/StackCodec.cs`: describes an item for the other game, makes a new one from a description, and checks nothing gets lost
 - `src/TradeRecords.cs`: writes every real trade to `trades.txt`, also to answer what happened to a trade
 - `src/TradeKeeper.cs`: runs the open trade every frame, and frames offered items on the game's cargo screens
-- `src/ItemGuard.cs`: Harmony hooks that stop offered items from being picked up or used, and pictures of items from being dragged
-- `src/TradeScreen.cs`: draws the trade and handles input. Extends the game's cargo screen class and works on the real cargo
+- `src/ItemGuard.cs`: Harmony hooks that lock items for trade, keep their stacks from merging, stop pictures from being dragged, and add to the right-click menu
+- `src/TradeScreen.cs`: draws the trade and handles clicks. Extends the game's cargo screen class, but only shows pictures
 - `src/TradeOffer.cs`: which stacks a player offers and how many, following changes in the cargo. Tested, no game types
 - `src/TradeScreenBuilder.cs`: builds our screens, panels, buttons and text from copies of the game's cargo screen
 - `src/FairTrade.cs`: is a trade about even in value? Tested, no game types
@@ -69,7 +84,7 @@ README.md has the roadmap and build commands. docs/game-notes.md has what we kno
 - `src/Message.cs`: the byte format, with a tag and protocol number
 - `src/IPeerTransport.cs`: lets the tests replace Steam with a fake network
 
-Keep `HelloSession`, `Message`, `InviteList`, `TradeDeal`, `TradeLink`, `TradeWire`, `TradeOffer`, `TradeRequests`, `RoomRules`, `TradeRoom`, `FairTrade`, `PlayerName` and future trade logic free of Unity, Steam and game types, so the tests can run without the game.
+Keep `HelloSession`, `Message`, `InviteList`, `TradeDeal`, `TradeLink`, `TradeWire`, `TradeOffer`, `TradeRequests`, `TradeSelection`, `TradeTurn`, `RoomRules`, `TradeRoom`, `FairTrade`, `PlayerName` and future trade logic free of Unity, Steam and game types, so the tests can run without the game.
 
 ## Rules
 

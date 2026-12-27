@@ -8,8 +8,9 @@ using Item = MGSC.BasePickupItem;
 namespace QuasiTrade
 {
     /// <summary>
-    /// The part of a trade that's only for real friends: showing each other cargo and offers, and
-    /// the one place in the mod where items change hands (Swap).
+    /// The part of a trade that's for real friends: showing each other cargo and offers, and the
+    /// one place in the mod where items change hands (Swap). A setting for testing lets pretend
+    /// friends use that too.
     /// </summary>
     internal sealed partial class TradeSession : ITradeSide
     {
@@ -31,6 +32,7 @@ namespace QuasiTrade
         private bool _cargoChanged, _wasJoined, _wasQuiet;
         private float _nextShow;
         private uint _nextKey = 1;
+        private HashSet<uint> _askedBefore = new HashSet<uint>();
 
         /// <summary>Null in a trade with a pretend friend.</summary>
         public TradeLink Link { get; private set; }
@@ -79,20 +81,26 @@ namespace QuasiTrade
             Link.SendOffer(offer);
         }
 
-        /// <summary>Sends every tab that changed since last time.</summary>
+        /// <summary>
+        /// Sends every tab that changed since last time. The first one is our items for trade. The
+        /// rest of the cargo only follows if the player chose to show it.
+        /// </summary>
         private void ShowMyCargo()
         {
             _nextShow = Time.unscaledTime + ShowCargoEverySeconds;
-            if (!TheyAsked.Shared) return;
-            List<ItemStorage> tabs = MyCargo.ShipCargo.Take(TradeWire.MaxTabs - 1).ToList();
-            tabs.Add(MyCargo.FridgeStorage);
+            var tabs = new List<List<Item>> { TradeItems.All };
+            if (_showsAll)
+            {
+                tabs.AddRange(MyCargo.ShipCargo.Take(TradeWire.MaxTabs - 2).Select(tab => tab.Items));
+                tabs.Add(MyCargo.FridgeStorage.Items);
+            }
             for (int i = 0; i < tabs.Count; i++)
             {
                 int state = tabs.Count;
                 var items = new List<Item>();
-                foreach (Item item in tabs[i].Items)
+                foreach (Item item in tabs[i])
                 {
-                    if (ItemInteractionSystem.IsQuestItem(item)) continue;
+                    if (ItemInteractionSystem.IsQuestItem(item) || i > 0 && TradeItems.Contains(item)) continue;
                     items.Add(item);
                     state = HashCode.Combine(state, KeyOf(item), item.StackCount, ConditionOf(item));
                 }
@@ -103,12 +111,11 @@ namespace QuasiTrade
             }
         }
 
-        private void ShowOrHideMyCargo()
+        private void ShowMyCargoAgain()
         {
             if (Link == null) return;
             _shownTabs.Clear();
-            if (TheyAsked.Shared) ShowMyCargo();
-            else Link.HideCargo();
+            ShowMyCargo();
         }
 
         private void SendMyRequests()
@@ -121,11 +128,11 @@ namespace QuasiTrade
 
         public void TheyJoined()
         {
-            ShowOrHideMyCargo();
+            ShowMyCargoAgain();
             SendMyRequests();
             if (_wasJoined) return; // only catching up after a lost connection
             _wasJoined = true;
-            Say(FriendName + " joined the trade. Drag items to You give, or Ctrl+click them.");
+            Say(FriendName + " joined the trade. " + (TradeItems.All.Count == 0 ? NoItems : "Click items to offer them."));
             Tell(FriendName + " joined the trade.");
         }
 
@@ -151,6 +158,7 @@ namespace QuasiTrade
         private void ForgetTheirSide()
         {
             _wasJoined = false;
+            _askedBefore.Clear();
             _theirProblem = null;
             _theirStacks.Clear();
             TheirOffer.Clear();
@@ -198,18 +206,25 @@ namespace QuasiTrade
 
         public void TheyAskedFor(List<uint> keys)
         {
-            if (!TheyAsked.Shared || Deal.Done) return;
+            if (Deal.Done || Deal.Locked) return;
             var wanted = new HashSet<uint>(keys);
-            List<Item> items = Tradable(MyCargo).FindAll(
-                item => wanted.Contains(KeyOf(item)) && MyOffer.CountOf(item) < item.StackCount);
-            List<Item> added = items.FindAll(item => !TheyAsked.Contains(item));
-            TheyAsked.Share(false); // forgets the old list
-            TheyAsked.Share(true);
-            foreach (Item item in items) TheyAsked.Ask(item);
+            List<Item> asked = Tradable(MyCargo).FindAll(
+                item => wanted.Contains(KeyOf(item)) && (_showsAll || TradeItems.Contains(item)));
+            // Their game repeats the whole list with every change. Only react to what's new on it,
+            // or something we took back would jump into our offer again.
+            List<Item> added = asked.FindAll(item => !_askedBefore.Contains(KeyOf(item)) && MyOffer.CountOf(item) < item.StackCount);
+            _askedBefore = wanted;
+
+            asked.RemoveAll(TradeItems.Contains);
+            foreach (Item item in new List<Item>(TheyAsked.Items)) TheyAsked.Remove(item);
+            foreach (Item item in asked) TheyAsked.Ask(item);
             Version++;
+
+            TheyPicked(added.FindAll(TradeItems.Contains));
+            added.RemoveAll(TradeItems.Contains);
             if (added.Count == 0) return;
-            string text = FriendName + " asks for " + NameOf(added[0]) + " in " + TabNameOf(added[0])
-                + (added.Count > 1 ? " and more." : ".");
+            string text = FriendName + " asks for " + NameOf(added[0]) + " from the rest of your cargo"
+                + (added.Count > 1 ? ", and more." : ".");
             Say(text);
             Tell(text);
         }
@@ -251,7 +266,7 @@ namespace QuasiTrade
             Say(FriendName + " no longer shares their cargo.");
         }
 
-        /// <summary>The last tab is their fridge.</summary>
+        /// <summary>The first tab is their items for trade. If there are more, the last is their fridge.</summary>
         private void SetFriendTabs(int count)
         {
             FriendCargo.ShipCargo.Clear();
@@ -259,7 +274,7 @@ namespace QuasiTrade
             for (int i = 0; i < count; i++)
             {
                 bool fridge = count > 1 && i == count - 1;
-                MagnumCargoTab named = fridge ? MyCargo.FridgeTab : MyCargo.Tabs[Math.Min(i, MyCargo.Tabs.Count - 1)];
+                MagnumCargoTab named = fridge ? MyCargo.FridgeTab : MyCargo.Tabs[Mathf.Clamp(i - 1, 0, MyCargo.Tabs.Count - 1)];
                 FriendCargo.ShipCargo.Add(new ItemStorage(ItemStorageSource.ShipCargo, MyCargo.ShipCargo[0].Width, 5));
                 FriendCargo.Tabs.Add(CargoCopy.FriendTab(named));
             }
@@ -338,7 +353,7 @@ namespace QuasiTrade
             TradeRecords.Add(tradeId, FriendName + " (" + FriendId + ")", gave, got);
 
             // Usually changes nothing. We promised these items, so if one moved in the last moment, follow it.
-            MyOffer.Match(TradableCount, SameKind);
+            MyOffer.Match(TradableCount, item => new Item[0]);
             foreach (Item item in MyOffer.Items)
             {
                 try
@@ -363,6 +378,74 @@ namespace QuasiTrade
                 }
             }
             _incoming = null;
+        }
+
+        private bool SwapsWithPretend
+        {
+            get { return Link == null && Settings.TestMode && Settings.SwapWithPretendFriends; }
+        }
+
+        /// <summary>
+        /// For testing. Does what TradeLink does in a real trade, with the same code from here on:
+        /// their offer goes through our byte format, then Prepare, Swap and AfterSwap. Then
+        /// counts the cargo, to be sure that nothing got lost or doubled.
+        /// </summary>
+        private void SwapWithPretendFriend()
+        {
+            var offer = new List<OfferedStack>();
+            foreach (Item item in TheirOffer.Items)
+                offer.Add(new OfferedStack { Stack = StackCodec.Describe(item, KeyOf(item)), Offered = TheirOffer.CountOf(item) });
+            _theirStacks = null;
+            TradeWire.TryRead(TradeWire.Write(writer => TradeWire.WriteOffer(writer, offer)),
+                reader => _theirStacks = TradeWire.ReadOffer(reader));
+            string problem = _theirStacks == null ? "The pretend friend's offer couldn't be read."
+                : !CanMoveItems ? "Put down the item you're holding first." : PrepareSwap();
+            if (problem != null)
+            {
+                Deal.CallOff();
+                SwapCalledOff(problem);
+                return;
+            }
+
+            Dictionary<string, int> expected = CountCargo();
+            foreach (Item item in MyOffer.Items) Count(expected, item.Id, -MyOffer.CountOf(item));
+            foreach (Item item in _incoming) Count(expected, item.Id, item.StackCount);
+            Deal.Finish();
+            Swap("test-" + Guid.NewGuid());
+            Dictionary<string, int> actual = CountCargo();
+            AfterSwap();
+
+            List<string> wrong = expected.Keys.Union(actual.Keys).Where(id => CountOf(expected, id) != CountOf(actual, id))
+                .Select(id => id + ": " + CountOf(actual, id) + " instead of " + CountOf(expected, id)).ToList();
+            if (wrong.Count == 0)
+            {
+                Debug.Log("[QuasiTrade] Test trade checked: the cargo is exactly right.");
+                Say("Test trade complete, and your cargo is exactly right. Your game was saved.");
+                return;
+            }
+            Debug.LogError("[QuasiTrade] Test trade went wrong. " + string.Join(", ", wrong));
+            Say("Test trade went WRONG. " + wrong[0] + (wrong.Count > 1 ? ", and more in the log." : "."));
+        }
+
+        /// <summary>How many of each item are anywhere in our cargo.</summary>
+        private Dictionary<string, int> CountCargo()
+        {
+            var counts = new Dictionary<string, int>();
+            foreach (ItemStorage tab in MyCargo.ShipCargo.Concat(new[] { MyCargo.FridgeStorage, MyCargo.RecyclingStorage }))
+                foreach (Item item in tab.Items) Count(counts, item.Id, item.StackCount);
+            return counts;
+        }
+
+        private static void Count(Dictionary<string, int> counts, string id, int change)
+        {
+            counts[id] = CountOf(counts, id) + change;
+        }
+
+        private static int CountOf(Dictionary<string, int> counts, string id)
+        {
+            int count;
+            counts.TryGetValue(id, out count);
+            return count;
         }
 
         private static void TakeFromCargo(Item item, int count)

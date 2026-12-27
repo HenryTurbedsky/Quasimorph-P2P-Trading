@@ -5,7 +5,7 @@
     <LangVersion>7.3</LangVersion>
     <AssemblyName>QuasiTrade</AssemblyName>
     <RootNamespace>QuasiTrade</RootNamespace>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <!-- No debug file, because the DLL would then hold the path of the folder it was built in. -->
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <GenerateDependencyFile>false</GenerateDependencyFile>

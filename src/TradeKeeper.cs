@@ -6,7 +6,7 @@ using UnityEngine;
 namespace QuasiTrade
 {
     /// <summary>
-    /// Keeps the open trade and invites going while the player does other things, and frames offered items
+    /// Keeps items for trade, the open trade and invites going while the player does other things, and frames items for trade
     /// on the game's own cargo screens, so it's clear why they can't be used there.
     /// </summary>
     public sealed class TradeKeeper : MonoBehaviour
@@ -22,11 +22,14 @@ namespace QuasiTrade
         private void Update()
         {
             TradeSession trade = TradeSession.Current;
-            if (trade == null && !Invites.Any) return;
+            bool playing = SingletonMonoBehaviour<SpaceGameMode>.Instance != null
+                || SingletonMonoBehaviour<DungeonGameMode>.Instance != null;
+            if (!playing && trade == null && !Invites.Any) return; // in the main menu, or still loading
             try
             {
                 // The game keeps the same cargo through missions, and replaces it when a save loads.
                 MagnumCargo cargo = SingletonMonoBehaviour<UI>.Instance == null ? null : UI.Resolve<MagnumCargo>();
+                if (playing) TradeItems.Tick(cargo);
                 if (trade != null)
                 {
                     if (cargo == trade.MyCargo) trade.Tick();
@@ -57,7 +60,7 @@ namespace QuasiTrade
                     Frames frames;
                     if (!_frames.TryGetValue(screen, out frames))
                         _frames[screen] = frames = new Frames { Grid = (ItemGrid)TradeScreenBuilder.Read(screen, "_cargoItemGrid") };
-                    frames.Markers.Show(frames.Grid, item => TradeSession.IsReserved(item) ? SlotMarkers.Offered : (Color?)null);
+                    frames.Markers.Show(frames.Grid, item => TradeItems.IsLocked(item) ? SlotMarkers.Offered : (Color?)null);
                 }
             }
             catch (Exception e)

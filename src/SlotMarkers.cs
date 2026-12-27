@@ -16,6 +16,8 @@ namespace QuasiTrade
         public static readonly Color AskedFor = new Color(1f, 0.85f, 0.2f); // yellow
         public static readonly Color Offered = new Color(0.45f, 1f, 0.45f); // green
 
+        public const string Name = "QuasiTradeMarker";
+
         private sealed class Marker
         {
             public RectTransform Frame;
@@ -53,7 +55,7 @@ namespace QuasiTrade
         private static Marker NewMarker()
         {
             FindIcons();
-            var frame = (RectTransform)new GameObject("QuasiTradeMarker", typeof(RectTransform)).transform;
+            var frame = (RectTransform)new GameObject(Name, typeof(RectTransform)).transform;
             frame.anchorMin = frame.anchorMax = new Vector2(0.5f, 0.5f);
             var edges = new[]
             {

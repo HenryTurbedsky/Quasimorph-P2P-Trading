@@ -14,30 +14,33 @@ namespace QuasiTrade
         private const int MaxSplits = 1000;
 
         /// <summary>
-        /// Something for the pretend friend to own: copies of every second stack of ours, so it
-        /// looks different. Sorting is off, because only the owner should rearrange their cargo.
+        /// Something for the pretend friend to trade: copies of some of our stacks, but not of our
+        /// own items for trade. Sorting is off, because only the owner should rearrange their items.
         /// </summary>
-        public static MagnumCargo PretendFriend(MagnumCargo ours)
+        public static MagnumCargo PretendFriend(MagnumCargo ours, List<BasePickupItem> stacks)
         {
-            var friend = new MagnumCargo();
-            friend.ShipCargo.Clear();
-            friend.Tabs.Clear();
-            bool take = true;
-            for (int i = 0; i < ours.ShipCargo.Count; i++)
-            {
-                var tab = new ItemStorage(ItemStorageSource.ShipCargo, ours.ShipCargo[i].Width, ours.ShipCargo[i].Height);
-                tab.SetConsumablesStackBonus(ours.ShipCargo[i].ConsumablesStackBonus);
-                foreach (BasePickupItem item in ours.ShipCargo[i].Items)
-                {
-                    if (ItemInteractionSystem.IsQuestItem(item)) continue;
-                    if (take) TryAddCopy(tab, item, item.StackCount);
-                    take = !take;
-                }
-                friend.ShipCargo.Add(tab);
-                friend.Tabs.Add(FriendTab(ours.Tabs[i]));
-            }
-            friend.FridgeTab = FriendTab(ours.FridgeTab);
+            const int limit = TradeItems.Columns * TradeItems.Rows;
+            stacks.RemoveAll(TradeItems.Contains);
+            MagnumCargo friend = OneTab(ours);
+            int step = Math.Max(1, stacks.Count / limit);
+            for (int i = 0; i < stacks.Count && friend.ShipCargo[0].CurrentCapacity + 2 <= limit; i += step)
+                TryAddCopy(friend.ShipCargo[0], stacks[i], stacks[i].StackCount);
             return friend;
+        }
+
+        /// <summary>An empty cargo with one tab, for pictures.</summary>
+        public static MagnumCargo OneTab(MagnumCargo ours)
+        {
+            var cargo = new MagnumCargo();
+            cargo.ShipCargo.Clear();
+            cargo.Tabs.Clear();
+            var tab = new ItemStorage(ItemStorageSource.ShipCargo, ours.ShipCargo[0].Width, 5);
+            int stackBonus = 0; // some ships allow bigger stacks
+            foreach (ItemStorage real in ours.ShipCargo) stackBonus = Math.Max(stackBonus, real.ConsumablesStackBonus);
+            tab.SetConsumablesStackBonus(stackBonus);
+            cargo.ShipCargo.Add(tab);
+            cargo.Tabs.Add(FriendTab(ours.Tabs[0]));
+            return cargo;
         }
 
         /// <summary>
@@ -60,6 +63,31 @@ namespace QuasiTrade
             var pieces = new List<BasePickupItem>(storage.Items);
             pieces.RemoveAll(before.Contains);
             return pieces;
+        }
+
+        /// <summary>
+        /// Puts a picture of the whole stack in a fixed place, or with -1 anywhere, adding a row if
+        /// it's full. False if it can't be copied.
+        /// </summary>
+        public static bool TryPlaceCopy(ItemStorage storage, BasePickupItem item, int cell)
+        {
+            try
+            {
+                BasePickupItem copy = Clone(item);
+                // One at first, because this storage may only allow smaller stacks and would split it.
+                copy.StackCount = 1;
+                if (cell < 0) storage.ExpandHeightAndPutItem(copy);
+                else storage.TryPutItem(copy, new CellPosition(cell % storage.Width, cell / storage.Width), true, false);
+                if (copy.Storage != storage) return false;
+                copy.SetMaxStack((short)Math.Max(copy.MaxStack, item.StackCount));
+                copy.StackCount = item.StackCount;
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[QuasiTrade] Couldn't copy " + item.Id + ": " + e.Message);
+                return false;
+            }
         }
 
         public static MagnumCargoTab FriendTab(MagnumCargoTab ours)

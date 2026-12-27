@@ -18,6 +18,8 @@
     <Compile Include="..\..\src\TradeOffer.cs" />
     <Compile Include="..\..\src\TradeRequests.cs" />
     <Compile Include="..\..\src\TradeRoom.cs" />
+    <Compile Include="..\..\src\TradeSelection.cs" />
+    <Compile Include="..\..\src\TradeTurn.cs" />
     <Compile Include="..\..\src\TradeWire.cs" />
   </ItemGroup>
 </Project>

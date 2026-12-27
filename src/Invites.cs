@@ -16,8 +16,10 @@ namespace QuasiTrade
 
         private static readonly InviteList _list = new InviteList();
         private static readonly HashSet<ulong> _seen = new HashSet<ulong>(); // their game told us it got our invite
+        private static readonly Dictionary<ulong, string> _answers = new Dictionary<ulong, string>();
         private static MagnumCargo _cargo; // tells us when another save is loaded
-        private static bool _viewing;
+        private static int _viewers; // the hub and the friend list, for a moment maybe both
+        private static bool _viewing { get { return _viewers > 0; } }
 
         /// <summary>Goes up with every change, so the friend list knows when to redraw.</summary>
         public static int Version { get; private set; }
@@ -60,6 +62,13 @@ namespace QuasiTrade
             return _list.StateOf(friend);
         }
 
+        /// <summary>How the last invite with them ended, for their row in the friend list. Forgotten when the player leaves it.</summary>
+        public static string AnswerOf(ulong friend)
+        {
+            string answer;
+            return _answers.TryGetValue(friend, out answer) ? answer : "";
+        }
+
         public static int MinutesLeft(ulong friend)
         {
             return (int)Math.Ceiling(_list.SecondsLeft(friend, Now) / 60);
@@ -79,6 +88,7 @@ namespace QuasiTrade
         {
             FollowSave();
             _seen.Remove(friend);
+            _answers.Remove(friend);
             if (!_list.Send(friend, Now)) return "You can only have " + InviteList.Limit + " invites at a time.";
             Version++;
             string problem = PretendFriends.Has(friend) ? null : TradeNetwork.Send(friend, MessageType.Invite);
@@ -114,6 +124,7 @@ namespace QuasiTrade
         {
             foreach (ulong friend in _list.Everyone) Cancel(friend);
             Message = null;
+            _answers.Clear();
             HasNews = false;
             Version++;
         }
@@ -126,7 +137,9 @@ namespace QuasiTrade
             if (gameVersion != Application.version)
             {
                 TradeNetwork.Send(friend, MessageType.InviteNo);
-                Tell(name + " wants to trade, but has another version of the game. You both need the same one.");
+                string problem = name + " wants to trade, but has another version of the game. You both need the same one.";
+                Tell(problem);
+                if (UI.IsShowing<FriendScreen>()) TradeSession.PopUp(problem); // it has no messages, and no row says this
                 return;
             }
             FollowSave();
@@ -161,6 +174,7 @@ namespace QuasiTrade
             else if (StateOf(friend) == InviteState.Waiting)
             {
                 _list.Remove(friend);
+                _answers[friend] = "can't trade now";
                 Tell(NameOf(friend) + " can't trade right now.");
             }
         }
@@ -174,17 +188,20 @@ namespace QuasiTrade
         {
             if (!_list.Remove(friend)) return;
             if (ReadyCount + AskedCount == 0) HasNews = false;
+            _answers[friend] = "cancelled";
             Tell(NameOf(friend) + " no longer wants to trade.");
         }
 
         // ---- What happens by itself ----
 
-        /// <summary>The friend list opened or closed.</summary>
+        /// <summary>The hub or the friend list opened or closed.</summary>
         public static void SetViewing(bool viewing)
         {
-            _viewing = viewing;
+            _viewers = Math.Max(0, _viewers + (viewing ? 1 : -1));
             HasNews = false;
-            if (!viewing) Message = null;
+            if (_viewing) return;
+            Message = null;
+            _answers.Clear();
         }
 
         /// <summary>Call every frame while there are invites.</summary>
@@ -201,6 +218,7 @@ namespace QuasiTrade
             foreach (ulong friend in _list.RemoveExpired(Now))
             {
                 if (!PretendFriends.Has(friend)) TradeNetwork.SendEnded(friend, 0);
+                _answers[friend] = "didn't answer";
                 Tell(NameOf(friend) + " didn't answer, so your invite ended.");
             }
             foreach (ulong friend in _list.Everyone)

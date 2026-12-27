@@ -98,6 +98,9 @@ namespace QuasiTrade
                     bin.gameObject.SetActive(false);
                 foreach (ItemSlot leftover in grid.GetComponentsInChildren<ItemSlot>(true))
                     Object.DestroyImmediate(leftover.gameObject);
+                // Our own frames, if items were marked on the game's screen. Nothing would ever move the copies.
+                foreach (RectTransform part in grid.GetComponentsInChildren<RectTransform>(true))
+                    if (part != null && part.name == SlotMarkers.Name) Object.DestroyImmediate(part.gameObject);
                 var translation = caption.GetComponent<LocalizableLabel>();
                 if (translation != null) Object.DestroyImmediate(translation); // would overwrite our text
 
@@ -216,6 +219,37 @@ namespace QuasiTrade
             return copy.GetComponent<TextMeshProUGUI>();
         }
 
+        /// <summary>A second text on a button, at its right edge. Goes where the button goes. See SetRightText.</summary>
+        public TextMeshProUGUI AddRightText(CommonButton button)
+        {
+            TextMeshProUGUI caption = button.CaptionLabel.Text;
+            TextMeshProUGUI text = AddText(0, 0, 0, 0);
+            text.name = "RightText";
+            text.raycastTarget = false; // clicks go to the button
+            text.fontSize = caption.fontSize;
+            text.color = caption.color;
+            text.alignment = TextAlignmentOptions.MidlineRight;
+            RectTransform rect = text.rectTransform;
+            rect.SetParent(button.transform, false);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.offsetMin = new Vector2(4, 0);
+            rect.offsetMax = new Vector2(-4, 0);
+            caption.overflowMode = TextOverflowModes.Ellipsis;
+            caption.textWrappingMode = TextWrappingModes.NoWrap;
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            return text;
+        }
+
+        /// <summary>Sets the right text, and cuts off a long caption before it runs into it.</summary>
+        public static void SetRightText(CommonButton button, TextMeshProUGUI rightText, string text)
+        {
+            rightText.text = text;
+            float room = text == "" ? 0 : rightText.GetPreferredValues(text).x + 6;
+            button.CaptionLabel.Text.margin = new Vector4(0, 0, room, 0);
+        }
+
         /// <summary>A square for a Steam picture. Steam's pictures are upside down, so this flips them.</summary>
         public RawImage AddPicture(float x, float top, float size)
         {
@@ -225,6 +259,16 @@ namespace QuasiTrade
             picture.raycastTarget = false;
             Place(picture.rectTransform, x, top, size, size);
             return picture;
+        }
+
+        /// <summary>A hidden picture that follows the mouse while the player moves an item.</summary>
+        public Image AddIcon()
+        {
+            var icon = new GameObject("HeldItem", typeof(RectTransform)).AddComponent<Image>();
+            icon.transform.SetParent(_root, false);
+            icon.raycastTarget = false;
+            icon.gameObject.SetActive(false);
+            return icon;
         }
 
         /// <summary>The game's titles have a cream first letter.</summary>
@@ -251,6 +295,17 @@ namespace QuasiTrade
                     result.Add(new KeyValuePair<FieldInfo, object>(field, field.GetValue(source)));
             }
             return result;
+        }
+
+        /// <summary>
+        /// Marks the game's cargo tutorial as seen, but only for this screen, so it neither pops up
+        /// here nor gets used up in the save.
+        /// </summary>
+        public static void SkipTutorial(ScreenWithShipCargo screen)
+        {
+            var tutorials = new StoryTriggers();
+            tutorials.Pass("tutorial.pickup_pact");
+            Write(screen, "_tutorialStoryTriggers", tutorials);
         }
 
         public static void Write(object owner, string field, object value)

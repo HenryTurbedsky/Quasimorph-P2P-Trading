@@ -5,8 +5,9 @@ A mod that lets Steam friends trade items between their single-player games.
 
 [h2]What works now[/h2]
 [list]
-[*]A Trade button above Spacecraft, with a list of your Steam friends who are in the game
-[*]The trade screen, using your real ship cargo: drag items to offer them, or browse your friend's cargo and ask for things
+[*]A Trade button above Spacecraft, with your ongoing trades and a list of your Steam friends
+[*]Choose up to 40 places' worth of items for trade. Friends see only those, and they're locked in your cargo so you can't use them by accident
+[*]A trade screen: click your items to offer them, or your friend's to pick what you want
 [*]Trades stay open while you keep playing
 [*]An option to only accept trades that are about even in value
 [/list]
@@ -14,19 +15,21 @@ A mod that lets Steam friends trade items between their single-player games.
 [h2]Trade with a friend[/h2]
 [olist]
 [*]You both need the same version of this mod and of the game, and to be Steam friends. Both load a save.
-[*]One of you clicks Trade above Spacecraft on the main ship view, then the other's name.
+[*]Click Trade above Spacecraft on the main ship view, then Select items for trading. Click the items you'd trade.
+[*]One of you clicks Trade with a friend, then the other's name.
 [*]The other's Trade button lights up. They click it, then your name, to open the trade. Then click them to open it too.
-[*]Offer items. When both of you press Accept, the items swap and both games save.
+[*]Click items to offer them. When both of you press Accept, the items swap and both games save.
 [/olist]
 Quest items can't be traded, and some special items can't yet. Don't close the game while it says "Finishing...".
 
 [h2]Try it alone[/h2]
 [olist]
 [*]Turn on TEST mode. With [url=https://github.com/Crynano/Mod-Configuration-Menu]Mod Configuration Menu[/url], which is optional, it's under MODS > QuasiTrade in the main menu. The [url=https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading#settings]project page[/url] explains how to do it without.
-[*]Load a save. On the main ship view, click Trade, then Pretend friend to invite them.
+[*]Load a save. On the main ship view, click Trade and select some items for trading.
+[*]Click Trade with a friend, then Pretend friend to invite them.
 [*]When they accept, click them again to trade.
 [/olist]
-No items change hands with a pretend friend, but sorting, dragging and splitting there do rearrange your real cargo. Use a new save slot to be safe.
+No items change hands with a pretend friend, unless you turn on "Trade items with fake players". That really swaps items and saves your game, so use a test save.
 
 [h2]Help test the connection[/h2]
 [olist]
@@ -36,7 +39,7 @@ No items change hands with a pretend friend, but sorting, dragging and splitting
 [/olist]
 
 [h2]What it sends[/h2]
-The mod uses Steam's own networking and has no server. It only talks to your Steam friends and ignores everyone else. It sends invites with your game version, and during a trade your offers, requests and, unless you turn off Share my cargo, what's in your ship cargo. The F8 window sends a short hello when you click "Say hello to...". If you click "Test Steam on my own" in the F8 window, it also opens a public Steam room for a few seconds to see if it can be found. Nobody can trade or send you anything through it.
+The mod uses Steam's own networking and has no server. It only talks to your Steam friends and ignores everyone else. It sends invites with your game version, and during a trade your items for trade, offers and requests. Only if you turn on "Show entire cargo to friends" does it send the rest of your cargo too. The F8 window sends a short hello when you click "Say hello to...". If you click "Test Steam on my own" in the F8 window, it also opens a public Steam room for a few seconds to see if it can be found. Nobody can trade or send you anything through it.
 
 [h2]Code and problems[/h2]
 All the code is on [url=https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading]GitHub[/url], where you can also report problems.

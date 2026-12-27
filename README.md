@@ -7,11 +7,13 @@ A mod for [Quasimorph](https://store.steampowered.com/app/2059170) that lets Ste
 
 ![The trade screen in Quasimorph: your cargo on the left, and what each side gives on the right](docs/images/trade-screen.png)
 
-*The trade screen in the game, trying a trade with the pretend friend. Items with a green frame and arrows are the ones on offer.*
+*The trade screen in an earlier version. It now shows only the items you chose to trade, instead of your whole cargo.*
 
 ## Download
 
-**[Download QuasiTrade 0.2.0](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/releases/download/v0.2.0/QuasiTrade-0.2.0.zip)** or see [all versions](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/releases).
+**[Get the newest version here](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/releases)**. Under it, click the zip that starts with `QuasiTrade`.
+
+This page describes version 0.3.0. If the newest download is older, it doesn't have everything described here yet.
 
 You need Quasimorph 1.1 on Steam, on Windows. It isn't on the Steam Workshop yet.
 
@@ -30,15 +32,25 @@ You need Quasimorph 1.1 on Steam, on Windows. It isn't on the Steam Workshop yet
 
 **To remove it**, close the game and delete the folder. Your settings are kept separately, in the file shown under [Settings](#settings).
 
+## Choose your items for trade
+
+1. Load a save. On the main ship view, click **Trade** above Spacecraft.
+2. Click **Select items for trading**.
+3. Click an item to select it, and again to take it out. You can choose up to 40 places' worth, as much as one cargo tab.
+
+Friends you trade with see only these items. They stay in your cargo, but they're locked: they can't be used, equipped, dismantled or split until you take them out. Only your ship's cargo and fridge count, not what your characters carry.
+
+On that page you can also drag items around, and right-click a stack to split it. In your normal cargo, right-click an item and choose **Trade** to do the same.
+
 ## Trade with a friend
 
-This needs version 0.2.0 or newer. You both need the same version of the mod and of the game, and to be Steam friends.
+You both need the same version of the mod and of the game, and to be Steam friends.
 
 1. Both load a save. Use a new save slot.
-2. One of you clicks **Trade** above Spacecraft on the main ship view, then the other's name.
-3. The other's Trade button lights up. They click it, then your name, to say yes and open the trade.
+2. One of you clicks **Trade**, then **Trade with a friend**, then the other's name.
+3. The other's Trade button lights up. They click it, then your name under **Ongoing trades**, to say yes and open the trade.
 4. When your friend shows as **waiting for you**, click them to open the trade too.
-5. Drag items to **You give**, or Ctrl+click them. Look through **Friend's cargo** to ask for things.
+5. Click your items to offer them. Under **Friend's items**, click what you want, and it goes straight into their offer.
 6. When both of you press **Accept**, the items swap and both games save. New items go to your first cargo tab.
 
 Changing an offer takes back both accepts. Quest items can't be traded, and neither can items the other game couldn't copy exactly. The mod tells you when that's so.
@@ -49,21 +61,21 @@ To check your own items first, load a save, press **F8** and click **Check which
 
 ## Try it alone
 
-You can do this without a friend. No items change hands, but it shows your real cargo, and sorting, dragging and splitting there really do rearrange it. Use a new save slot to be safe.
+You can do this without a friend. No items change hands, unless you turn on `SwapWithPretendFriends`.
 
 1. Turn on **TEST mode** (see [Settings](#settings)).
-2. Load a save. On the main ship view, click **Trade** above Spacecraft.
-3. Click a **Pretend friend** to invite them. You can invite several and keep playing. Each one answers differently, and the Trade button lights up when someone accepts.
+2. Load a save and [choose some items for trade](#choose-your-items-for-trade).
+3. Click **Trade with a friend**, then a **Pretend friend** to invite them. You can invite several and keep playing. Each one answers differently, and the Trade button lights up when someone accepts.
 4. Click a friend who is **ready to trade**. You trade with one at a time, and the others wait.
-5. Drag items to **You give**, or Ctrl+click them. Right-click a stack to split it. Click an item under **You give** to take it back.
-6. Open **Friend's cargo** and click items to ask for them.
+5. Click an item to offer it, and again to take it back.
+6. Open **Friend's items** and click what you want.
 7. The three **Friend** buttons play the other player. Press **Accept** when you're happy with the trade.
 
 Press **Back** to keep playing. The trade stays open, and the Trade button lights up when something changes. Invites last 10 minutes. Loading a save or quitting ends them all, and the trade.
 
 | Mark | Meaning |
 |---|---|
-| Green frame and arrows | Offered. You can't use it elsewhere until you take it back. |
+| Green frame and arrows | In your cargo: for trade, so it's locked. In a trade: offered. |
 | Yellow frame and hand | Asked for |
 
 ## Test Steam on your own
@@ -92,30 +104,33 @@ Without it, start the game once with the mod, close it, then edit this file:
 
 | Setting | Default | What it does |
 |---|---|---|
-| `TestMode` | off | Adds the pretend friends |
-| `ShareCargo` | on | The player you trade with can see your cargo and ask for items |
+| `ShowEntireCargo` | off | Friends you trade with can see your whole cargo, not just your items for trade, and ask for the rest |
 | `FairInPrivate` | off | Refuses trades with friends where the two sides differ in value by more than 20% |
 | `FairInPublic` | on | The same for public rooms, which aren't built yet |
 | `PublicRooms` | off | Allows public rooms, which aren't built yet |
+| `TestMode` | off | Adds the pretend friends |
+| `SwapWithPretendFriends` | off | Needs `TestMode`. Trades with pretend friends really swap items and save your game. There's no undo, so use a test save. |
 
 ## If something goes wrong
 
 - **The mod doesn't load:** check that it's on in the game's mod list, then restart the game.
 - **"No answer yet" after an invite:** your friend's game didn't get it, or they have another version of the mod.
-- **Your friend isn't in the list:** check that you're both online in Steam and started the game through Steam.
+- **Your friend isn't in the list:** some people hide which game they play. Click **Show all friends** and invite them anyway. Otherwise check that you're both online in Steam and started the game through Steam.
 - **"No answer":** try once more. The first connection can be slow.
 - **Anything else:** [open an issue](https://github.com/HenryTurbedsky/Quasimorph-P2P-Trading/issues) with the lines starting with `[QuasiTrade]` from `Player.log`. It's in the `Quasimorph` folder that holds the mod folder. The game replaces that file each time it starts.
 
 ## What it sends
 
-The mod uses Steam's own networking and has no server. It only talks to your Steam friends and ignores everyone else. It sends invites with your game version, and during a trade your offers, requests and, unless you turn off `ShareCargo`, what's in your ship cargo. The F8 window sends a short hello when you click **Say hello to...**. If you click **Test Steam on my own**, it also opens a public Steam room for a few seconds to see if it can be found. Nobody can trade or send you anything through it.
+The mod uses Steam's own networking and has no server. It only talks to your Steam friends and ignores everyone else. It sends invites with your game version, and during a trade your items for trade, offers and requests. Only if you turn on `ShowEntireCargo` does it send the rest of your cargo too. The F8 window sends a short hello when you click **Say hello to...**. If you click **Test Steam on my own**, it also opens a public Steam room for a few seconds to see if it can be found. Nobody can trade or send you anything through it.
 
 ## Roadmap
 
 - [x] Trade screen with offers, requests, fair trades and a pretend friend
 - [x] Keep playing while a trade is open
+- [x] Choose which items are for trade, and lock them
 - [x] Connect two games through Steam
 - [ ] Trade with friends over Steam, with condition, ammo and uses (written, needs a test with two players)
+- [ ] Several trades open at once
 - [ ] Modified items
 - [ ] Trade rooms, private by default
 - [ ] Steam Workshop release

@@ -15,6 +15,7 @@ namespace QuasiTrade
     internal sealed partial class TradeSession
     {
         private const int MaxFriendStacks = 3;
+        public const string NoItems = "You have no items for trade. Go to All trades, then Select items for trading.";
         private const float PretendActsAfterSeconds = 20;
 
         public static TradeSession Current { get; private set; }
@@ -33,6 +34,7 @@ namespace QuasiTrade
         private readonly TradeRoom _room = new TradeRoom(RoomAccess.Private, false); // a trade between friends counts as one
         private readonly Dictionary<Item, int> _conditions = new Dictionary<Item, int>();
         private float _pretendActsAt;
+        private bool _showsAll; // they can see our whole cargo, not just the items for trade
         private int _nextFriendItem;
 
         /// <summary>Goes up with every change, so the screen knows when to redraw.</summary>
@@ -50,7 +52,8 @@ namespace QuasiTrade
             FriendId = friend;
             FriendName = Invites.NameOf(friend);
             MyCargo = cargo;
-            TheyAsked.Share(Settings.ShareCargo);
+            TheyAsked.Share(true); // they can always pick from our items for trade
+            _showsAll = Settings.ShowEntireCargo;
             if (!PretendFriends.Has(friend))
             {
                 FriendCargo = new MagnumCargo();
@@ -61,9 +64,11 @@ namespace QuasiTrade
                 return;
             }
             Deal = new TradeDeal();
-            FriendCargo = CargoCopy.PretendFriend(cargo);
-            IAsked.Share(true); // the pretend friend always shares
-            Say("Practice trade with " + FriendName + ". Drag items to You give, or Ctrl+click them.");
+            FriendCargo = CargoCopy.PretendFriend(cargo, Tradable(cargo));
+            IAsked.Share(true);
+            Say(TradeItems.All.Count == 0 ? NoItems
+                : SwapsWithPretend ? "Test trade with " + FriendName + ". Items really change hands, and your game is saved."
+                : "Practice trade with " + FriendName + ". Click items to offer them.");
         }
 
         public static TradeSession Start(MagnumCargo cargo, ulong friend)
@@ -138,22 +143,13 @@ namespace QuasiTrade
 
         // ---- Our side ----
 
-        /// <summary>Would Offer add this item?</summary>
-        public bool CanOffer(Item item)
-        {
-            int offered = MyOffer.CountOf(item);
-            return !Deal.Done && !Deal.Locked && !item.Locked && !ItemInteractionSystem.IsQuestItem(item)
-                && offered < item.StackCount && (offered > 0 || !MyOffer.Full);
-        }
-
         /// <summary>Offers the whole stack.</summary>
         public void Offer(Item item)
         {
             if (CantChange()) return;
-            string problem = Link == null ? null : StackCodec.WhyNot(item, item.StackCount);
+            // Something they asked for from the rest of our cargo has to be put up for trade first.
+            string problem = TradeItems.Add(item) ?? StackCodec.WhyNot(item, item.StackCount);
             if (problem != null) Say(problem);
-            else if (ItemInteractionSystem.IsQuestItem(item)) Say("Quest items can't be traded.");
-            else if (item.Locked) Say("That item is locked.");
             else if (MyOffer.CountOf(item) == item.StackCount) Say("You already offer that. To take it back, click it under You give.");
             else if (MyOffer.Add(item, item.StackCount, item.StackCount) == 0)
                 Say("You can only offer " + TradeOffer<Item>.Limit + " stacks at a time.");
@@ -169,14 +165,46 @@ namespace QuasiTrade
             MyOfferChanged("You took back " + NameOf(item) + ".");
         }
 
+        /// <summary>
+        /// The player took an item out of their items for trade. TradeItems makes sure this can't
+        /// happen during the swap.
+        /// </summary>
+        public void NoLongerForTrade(Item item)
+        {
+            if (Deal.Done || MyOffer.CountOf(item) == 0) return;
+            MyOffer.TakeBack(item, MyOffer.CountOf(item));
+            MyOfferChanged(NameOf(item) + " is no longer for trade, so it's out of your offer.");
+        }
+
+        /// <summary>
+        /// The friend picked these from our items for trade. That puts them in our offer right away,
+        /// because we said they're for trade. Like any change it takes back both accepts.
+        /// </summary>
+        private void TheyPicked(List<Item> items)
+        {
+            int added = 0;
+            foreach (Item item in items) added += MyOffer.Add(item, item.StackCount, item.StackCount);
+            if (added == 0) return;
+            string text = FriendName + " picked " + NameOf(items[0]) + (items.Count > 1 ? " and more" : "") + " from your items.";
+            MyOfferChanged(text);
+            Tell(text);
+        }
+
+        /// <summary>
+        /// Picks something of theirs. If it's for trade, their game puts it in their offer. From the
+        /// rest of their cargo it's only a question.
+        /// </summary>
         public void AskOrTakeBack(Item item)
         {
             if (CantChange()) return;
             if (IAsked.Remove(item)) Say("You no longer ask for " + NameOf(item) + ".");
             else if (TheirOffer.CountOf(item) == item.StackCount) Say(FriendName + " already offers all of that.");
-            else if (IAsked.Ask(item)) Say("You asked for " + NameOf(item) + ". Your friend decides.");
+            else if (IAsked.Ask(item)) Say(item.Storage == FriendCargo.ShipCargo[0]
+                ? "You picked " + NameOf(item) + "."
+                : "You asked for " + NameOf(item) + ". Your friend decides.");
             else Say("You can only ask for " + TradeRequests<Item>.Limit + " stacks at a time.");
             SendMyRequests();
+            if (Link == null && IAsked.Contains(item)) FriendChanges();
         }
 
         public void AcceptOrTakeBack()
@@ -195,12 +223,12 @@ namespace QuasiTrade
         /// <summary>The setting can change while a trade is open.</summary>
         private void FollowSharingSetting()
         {
-            if (TheyAsked.Shared == Settings.ShareCargo) return;
-            TheyAsked.Share(Settings.ShareCargo);
-            Say(TheyAsked.Shared
-                ? FriendName + " can now see your cargo and ask for items."
-                : FriendName + " can no longer see your cargo.");
-            ShowOrHideMyCargo();
+            if (_showsAll == Settings.ShowEntireCargo) return;
+            _showsAll = Settings.ShowEntireCargo;
+            foreach (Item item in new List<Item>(TheyAsked.Items))
+                if (!_showsAll) TheyAsked.Remove(item);
+            Say(FriendName + (_showsAll ? " can now see your entire cargo." : " can now only see your items for trade."));
+            ShowMyCargoAgain();
         }
 
         private void MyOfferChanged(string change)
@@ -232,7 +260,7 @@ namespace QuasiTrade
         /// <summary>Makes our offer match the cargo. True if that changed it.</summary>
         private bool CargoChanged()
         {
-            bool changed = MyOffer.Match(TradableCount, SameKind);
+            bool changed = MyOffer.Match(TradableCount, item => new Item[0]);
             foreach (Item item in MyOffer.Items)
             {
                 int before;
@@ -248,7 +276,7 @@ namespace QuasiTrade
         }
 
         /// <summary>An item being dragged around is briefly in no tab at all, but it's still ours.</summary>
-        private static bool IsIn(MagnumCargo cargo, Item item)
+        public static bool IsIn(MagnumCargo cargo, Item item)
         {
             ItemStorage tab = item.Storage; // sorting clears this on a stack it joined to another
             return item == UI.Drag.DraggableItem || IsTabOf(cargo, tab) && tab.Items.Contains(item);
@@ -276,14 +304,6 @@ namespace QuasiTrade
             var expiry = item.Comp<ExpireComponent>();
             if (expiry == null || !expiry.IsStarted) return 0;
             return (int)(expiry.ExpireDate - (expiry.IsFrozen ? expiry.LastFreezeTickTime : UI.Resolve<SpaceTime>().Time)).TotalDays;
-        }
-
-        /// <summary>Only for things that stack. Another rifle isn't as good: it may be damaged.</summary>
-        private IEnumerable<Item> SameKind(Item item)
-        {
-            return item.IsStackable
-                ? Tradable(MyCargo).FindAll(other => other.IsStackable && other.Id == item.Id)
-                : new List<Item>();
         }
 
         private static bool IsTradable(Item item)
@@ -344,31 +364,18 @@ namespace QuasiTrade
             FinishIfDone();
         }
 
+        /// <summary>Picks one of our items for trade.</summary>
         public void FriendAsks()
         {
             if (Deal.Done) return;
-            if (!TheyAsked.Shared)
+            List<Item> choices = TradeItems.All;
+            choices.RemoveAll(other => MyOffer.CountOf(other) > 0);
+            if (choices.Count == 0 || Deal.Locked)
             {
-                Say(FriendName + " can't see your cargo. Turn on Share my cargo in the mod settings.");
+                Say(TradeItems.All.Count == 0 ? NoItems : FriendName + " has nothing more to pick.");
                 return;
             }
-            List<Item> choices = Tradable(MyCargo);
-            choices.RemoveAll(other => TheyAsked.Contains(other) || MyOffer.CountOf(other) == other.StackCount);
-            if (choices.Count == 0 || TheyAsked.Full)
-            {
-                Say(FriendName + " has nothing more to ask for.");
-                return;
-            }
-            Item item = choices[UnityEngine.Random.Range(0, choices.Count)];
-            TheyAsked.Ask(item);
-            Say(FriendName + " asks for " + NameOf(item) + " in " + TabNameOf(item) + ".");
-        }
-
-        private string TabNameOf(Item item)
-        {
-            return item.Storage == MyCargo.FridgeStorage
-                ? "the fridge"
-                : "tab " + (MyCargo.ShipCargo.IndexOf(item.Storage) + 1);
+            TheyPicked(new List<Item> { choices[UnityEngine.Random.Range(0, choices.Count)] });
         }
 
         /// <summary>
@@ -414,7 +421,13 @@ namespace QuasiTrade
 
         private void FinishIfDone()
         {
-            if (Link != null || !Deal.Finish()) return; // with a real friend, both games finish it together
+            if (Link != null || !Deal.Agreed || Deal.Done) return; // with a real friend, both games finish it together
+            if (SwapsWithPretend)
+            {
+                SwapWithPretendFriend();
+                return;
+            }
+            Deal.Finish();
             IAsked.Share(false); // forgets the requests
             TheyAsked.Share(false);
             Say("Practice trade complete. No items changed hands.");

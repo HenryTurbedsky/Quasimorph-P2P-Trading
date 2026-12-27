@@ -31,10 +31,7 @@ namespace QuasiTrade
 
         private static void Clicked()
         {
-            // Go to whichever has the news. If both do, the open trade comes first.
-            TradeSession open = TradeSession.Current;
-            bool toFriends = open == null || Invites.HasNews && !open.HasNews;
-            string problem = toFriends ? FriendScreen.Open() : TradeScreen.Open(open.FriendId);
+            string problem = HubScreen.Open();
             if (problem != null) Debug.LogWarning("[QuasiTrade] " + problem);
         }
 

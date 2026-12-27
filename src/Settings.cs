@@ -16,8 +16,14 @@ namespace QuasiTrade
         /// <summary>Turns on the trade screen with a pretend friend. Off for normal players.</summary>
         public static bool TestMode { get; private set; }
 
-        /// <summary>Lets the other player in a trade see our cargo and ask for items.</summary>
-        public static bool ShareCargo { get; private set; } = true;
+        /// <summary>
+        /// For testing: trades with pretend friends really swap items and save, like with a real
+        /// friend. Only counts in TEST mode.
+        /// </summary>
+        public static bool SwapWithPretendFriends { get; private set; }
+
+        /// <summary>Lets friends in a trade see our whole cargo, not just the items for trade, and ask for the rest.</summary>
+        public static bool ShowEntireCargo { get; private set; }
 
         /// <summary>Lets strangers trade with the player. Off by default, so rooms are private.</summary>
         public static bool PublicRooms { get; private set; }
@@ -51,11 +57,13 @@ namespace QuasiTrade
                 JSONNode json = File.Exists(FilePath) ? JSON.Parse(File.ReadAllText(FilePath)) : new JSONObject();
                 bool complete = true;
                 TestMode = Read(json, nameof(TestMode), TestMode, ref complete);
-                ShareCargo = Read(json, nameof(ShareCargo), ShareCargo, ref complete);
+                SwapWithPretendFriends = Read(json, nameof(SwapWithPretendFriends), SwapWithPretendFriends, ref complete);
+                ShowEntireCargo = Read(json, nameof(ShowEntireCargo), ShowEntireCargo, ref complete);
                 PublicRooms = Read(json, nameof(PublicRooms), PublicRooms, ref complete);
                 FairInPublic = Read(json, nameof(FairInPublic), FairInPublic, ref complete);
                 FairInPrivate = Read(json, nameof(FairInPrivate), FairInPrivate, ref complete);
-                if (!complete) Save(TestMode, ShareCargo, PublicRooms, FairInPublic, FairInPrivate); // so every setting is there to edit
+                if (!complete) // so every setting is there to edit
+                    Save(TestMode, SwapWithPretendFriends, ShowEntireCargo, PublicRooms, FairInPublic, FairInPrivate);
             }
             catch (Exception e)
             {
@@ -70,18 +78,21 @@ namespace QuasiTrade
             return ifMissing;
         }
 
-        public static void Save(bool testMode, bool shareCargo, bool publicRooms, bool fairInPublic, bool fairInPrivate)
+        public static void Save(bool testMode, bool swapWithPretendFriends, bool showEntireCargo, bool publicRooms,
+            bool fairInPublic, bool fairInPrivate)
         {
             var json = new JSONObject();
             json[nameof(TestMode)] = testMode;
-            json[nameof(ShareCargo)] = shareCargo;
+            json[nameof(SwapWithPretendFriends)] = swapWithPretendFriends;
+            json[nameof(ShowEntireCargo)] = showEntireCargo;
             json[nameof(PublicRooms)] = publicRooms;
             json[nameof(FairInPublic)] = fairInPublic;
             json[nameof(FairInPrivate)] = fairInPrivate;
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
             File.WriteAllText(FilePath, json.ToString(2));
             TestMode = testMode;
-            ShareCargo = shareCargo;
+            SwapWithPretendFriends = swapWithPretendFriends;
+            ShowEntireCargo = showEntireCargo;
             PublicRooms = publicRooms;
             FairInPublic = fairInPublic;
             FairInPrivate = fairInPrivate;

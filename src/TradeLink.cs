@@ -151,11 +151,6 @@ namespace QuasiTrade
             if (Joined) _send(MessageType.CargoTab, TheirNumber, TradeWire.CargoTab(tab, tabs, stacks));
         }
 
-        public void HideCargo()
-        {
-            if (Joined) _send(MessageType.CargoHidden, TheirNumber, null);
-        }
-
         // ---- What happens by itself ----
 
         /// <summary>Steam lost the connection, and maybe messages with it. Soon, try to catch up.</summary>
